@@ -10,6 +10,8 @@ A phone app that works like a pocket caddie. On every hole it shows:
 - **An aim tip**: where to aim in a crosswind, and which way to curve it
 - **Tournament mode**: distance only, so it follows the Rules of Golf (Rule 4.3)
 
+**Live app:** https://opayne22.github.io/golf-caddie/ · self-checks: https://opayne22.github.io/golf-caddie/tests/
+
 It's a web app built for iPhone. You open it in Safari, tap **Share › Add to Home Screen**, and it opens full screen like a normal app. It costs nothing to run.
 It is **not** an Apple Watch app yet. That needs Xcode (see "What's next").
 
@@ -82,7 +84,9 @@ cd ~/Documents/"Golf Caddie" && python3 -m http.server 8000
 
 Then open http://localhost:8000 in Safari or Chrome. GPS on a Mac is rough, so use the Demo round or the map to try things.
 
-**On your iPhone:** the app has to be on a secure (`https://`) web address, because iPhones only share GPS with secure sites. That means putting it online, which is your call:
+**On your iPhone:** it's live at **https://opayne22.github.io/golf-caddie/** (GitHub Pages, free, published from the `first-build` branch of `opayne22/golf-caddie`). iPhones only share GPS with secure `https://` sites, which is why it has to be online. Any change pushed to `first-build` goes live in about a minute.
+
+Other hosting options, for reference:
 
 | Option | Cost | What it takes |
 |---|---|---|
@@ -134,7 +138,7 @@ Once it's online: open the link in Safari › Share › **Add to Home Screen**. 
 ## What's next (your call)
 
 1. **Play 9 holes with it** and note the app's club vs your gut vs what was right. This is the real "iPhone test".
-2. **Put it online** (GitHub Pages, free) so it runs on your phone. It needs your OK to create the repo and push.
+2. ~~Put it online~~ Done 2026-11-28: https://opayne22.github.io/golf-caddie/
 3. **Apple Watch version:** free up ~40 GB on your Mac, install Xcode (free, Mac App Store), then the same math becomes a SwiftUI watch + iPhone app.
 
 ## Files
