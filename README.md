@@ -95,7 +95,7 @@ Other hosting options, for reference:
 
 Once it's online: open the link in Safari › Share › **Add to Home Screen**. The first time you open a course, allow location ("While Using").
 
-**Run the self-checks:** open `tests/index.html` from the local server above (http://localhost:8000/tests/). It should say **All 130 tests passed**.
+**Run the self-checks:** open `tests/index.html` from the local server above (http://localhost:8000/tests/). It should say **All 130 tests passed**. Games: open `tests/games.html`; it should say **All 110 games tests passed**.
 
 ---
 
@@ -157,6 +157,7 @@ Once it's online: open the link in Safari › Share › **Add to Home Screen**. 
 | `js/store.js`, `js/gps.js` | Saving on the phone; following GPS |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Home Screen app and offline support |
 | `data/demo-osm.json` | The demo course (© OpenStreetMap contributors, ODbL) |
-| `tests/` | Self-checks and the two sample courses they use |
+| `js/game/` | **Games tab**: signing (`crypto.js`), rules and anti-cheat (`engine.js`), scoring and money (`formats.js`), live sync (`sync.js`), screens (`ui.js`) |
+| `tests/` | Self-checks (`index.html` caddie, `games.html` games) and the two sample courses they use |
 
 Data: course maps © OpenStreetMap contributors (ODbL). Weather by Open-Meteo (free for non-commercial use). Elevation from USGS 3DEP. Satellite imagery © Esri. Map library: Leaflet 1.9.4.

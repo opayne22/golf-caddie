@@ -9,6 +9,7 @@ import { greenSvg, tapToPin } from './green.js';
 import { openMap, closeMap } from './map.js';
 import { distanceM } from './geo.js';
 import * as V from './views.js';
+import * as Games from './game/ui.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -202,6 +203,10 @@ function render() {
   } else if (S.view === 'bag') {
     title = S.course ? S.course.name : '';
     html = V.bagView({ bag: S.bag, settings: S.settings, warnings: bagWarnings() });
+  } else if (S.view === 'games') {
+    const g = Games.renderGames();
+    title = g.title;
+    html = g.html;
   } else {
     title = S.course ? S.course.name : '';
     html = V.coursesView({ ...S.search, recent: store.recent(), currentId: S.course?.id });
@@ -210,18 +215,31 @@ function render() {
   if (S.busy) html = `<div class="busy">${V.spinner}<p>${V.esc(S.busy)}</p></div>`;
 
   if (html !== lastHtml) {
-    // Keep focus and cursor in the bag's number boxes while typing.
+    // Keep focus and cursor in a text box while typing, even if the screen redraws (e.g. a live score arrives).
     const active = document.activeElement;
-    const keep = active && active.dataset && active.dataset.act === 'club-carry' && view.contains(active) ? active.dataset.id : null;
+    let keep = null;
+    if (active && active.dataset?.act && view.contains(active) && active.tagName === 'INPUT') {
+      keep = ['act', 'id', 'i', 'k', 'seat'].filter((a) => active.dataset[a] != null).map((a) => `[data-${a}="${CSS.escape(active.dataset[a])}"]`).join('');
+    }
     view.innerHTML = html;
     lastHtml = html;
     if (keep) {
-      const el = view.querySelector(`input[data-act="club-carry"][data-id="${keep}"]`);
+      const el = view.querySelector(`input${keep}`);
       if (el) { el.focus(); const v = el.value; el.value = ''; el.value = v; }
     }
   }
   $('#topbar').innerHTML = V.topbar({ title, tournament: S.settings.tournament, showToggle: S.view === 'play' && !!S.course });
   document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-current', t.dataset.view === S.view ? 'page' : 'false'));
+}
+
+function savedCourses() {
+  return store.recent().map((r) => {
+    const c = store.course(r.id);
+    if (!c) return null;
+    const pars = c.holes.map((h) => h.par);
+    const ok = (pars.length === 18 || pars.length === 9) && pars.every((p) => [3, 4, 5, 6].includes(p));
+    return { id: c.id, name: c.name, pars: ok ? pars : null };
+  }).filter(Boolean);
 }
 
 function bagWarnings() {
@@ -419,10 +437,13 @@ document.addEventListener('click', (e) => {
       }
       return;
     }
+    default:
+      if (act.startsWith('g-')) Games.gamesClick(act, el);
   }
 });
 
 document.addEventListener('submit', (e) => {
+  if (Games.gamesSubmit(e.target)) { e.preventDefault(); return; }
   if (e.target.dataset.act !== 'search') return;
   e.preventDefault();
   S.search.query = new FormData(e.target).get('q') || '';
@@ -433,6 +454,7 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   const act = el.dataset?.act;
+  if (act?.startsWith('g-') && Games.gamesChange(el)) return;
   if (act === 'club-on') { updateClub(el.dataset.id, (c) => ({ ...c, on: el.checked })); render(); }
   if (act === 'tournament') { S.settings = store.saveSettings({ tournament: el.checked }); render(); }
   if (act === 'club-carry') {
@@ -445,6 +467,7 @@ document.addEventListener('change', (e) => {
 });
 
 document.addEventListener('input', (e) => {
+  if (e.target.dataset?.act?.startsWith('g-') && Games.gamesInput(e.target)) return;
   if (e.target.name === 'q') S.search.query = e.target.value;
 });
 
@@ -503,6 +526,11 @@ function boot() {
   } else render();
 
   setInterval(() => { if (S.course && S.view === 'play') refreshWeather(); }, 10 * 60 * 1000);
+  // Games tab: separate from Play. It only borrows pars from courses saved on this phone.
+  Games.initGames({ rerender: render, toast, savedCourses }).then((code) => {
+    if (code) { S.view = 'games'; Games.joinByCode(code); }
+    render();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && S.course && !S.demo) startGps(onGps);
   });
@@ -514,4 +542,4 @@ function boot() {
 boot();
 
 // For tests and debugging in the browser console.
-window.__caddie = { S, render, gotoHole };
+window.__caddie = { S, render, gotoHole, games: Games.gamesState };

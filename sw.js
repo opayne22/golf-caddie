@@ -1,7 +1,7 @@
 // Golf Caddie service worker.
 // Network-first for the app's own files, cache fallback when offline.
 // Bump CACHE_VERSION whenever you want old caches thrown away.
-const CACHE_VERSION = 'caddie-v1';
+const CACHE_VERSION = 'caddie-v2';
 
 const PRECACHE = [
   './',
