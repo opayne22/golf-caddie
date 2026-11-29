@@ -10,6 +10,12 @@ import { openMap, closeMap } from './map.js';
 import { distanceM } from './geo.js';
 import * as V from './views.js';
 import * as Games from './game/ui.js';
+import { loadHomeClub, builtinCourse, isBuiltin, greenData } from './club.js';
+import { makeSurface, slopeField, readPutt, ballFromWalk, FT } from './greenread.js';
+import { greenMapSvg, tapToSpot } from './greenmap.js';
+import { createStepDetector, stepsToFeet, strideFromCalibration, startMotion } from './putt.js';
+import { bearing } from './geo.js';
+import * as VG from './views-green.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -29,7 +35,15 @@ const S = {
   sheet: null,              // 'holes' | 'map' | 'map-setup'
   search: { query: '', state: 'idle', results: [], error: '', last: null, label: '' },
   busy: null,               // full-screen loading message
+  home: null,               // built-in home club (Raintree)
+  mode: 'approach',         // 'approach' | 'green'
+  autoGreen: {},            // holes where we've already switched to the green view automatically
+  putt: { ball: null, src: null, walked: null, place: 'pin' },
+  walk: { phase: 'ready', steps: 0, startPos: null, error: null, calibrating: false, calibFt: 30, result: null, gpsFt: null, stop: null },
+  greenView: null,
 };
+
+const teeOf = (hole) => hole?.tees?.[S.settings.tee] || hole?.tee || null;
 
 // ---------- Position ----------
 
@@ -43,11 +57,11 @@ function position(hole) {
   const ref = hole?.green?.center || S.course?.center;
   if (g.status === 'ok' && g.pos) {
     if (!ref || distanceM(g.pos, ref) < 3000) return { kind: 'gps', pt: g.pos, accM: g.accM };
-    if (hole?.tee) return { kind: 'tee', pt: hole.tee, accM: null, why: 'far' };
+    if (teeOf(hole)) return { kind: 'tee', pt: teeOf(hole), accM: null, why: 'far' };
     return { kind: 'none', why: 'far' };
   }
   const why = g.status === 'denied' || g.status === 'unavailable' ? 'denied' : 'waiting';
-  if (hole?.tee) return { kind: 'tee', pt: hole.tee, accM: null, why };
+  if (teeOf(hole)) return { kind: 'tee', pt: teeOf(hole), accM: null, why };
   return { kind: 'none', why };
 }
 
@@ -119,6 +133,7 @@ function startRound(course, { demo = false, holeIdx = 0 } = {}) {
   S.spot = null;
   S.elev = { status: 'idle', key: null, dzFt: null, source: null };
   S.weather = { status: 'idle', data: null };
+  resetHoleView();
   store.saveRound({ courseId: course.id, holeIdx: S.holeIdx, demo });
   if (demo) stopGps(); else startGps(onGps);
   S.view = 'play';
@@ -140,6 +155,24 @@ async function loadDemo(holeIdx = 0, announce = false) {
     S.busy = null;
     render();
     toast('Couldn’t load the demo. Reload the page and try again.');
+  }
+}
+
+function resetHoleView() {
+  S.mode = 'approach';
+  S.putt = { ball: null, src: null, walked: null, place: 'pin' };
+}
+
+/** Opens Raintree North or South (built into the app, nothing to download). */
+async function openBuiltin(id, holeIdx = 0) {
+  try {
+    const course = await builtinCourse(id);
+    if (!course) throw new Error('missing');
+    S.autoGreen = {};
+    startRound(course, { holeIdx });
+  } catch {
+    toast('Couldn’t load the home club data. Reload the page and try again.');
+    render();
   }
 }
 
@@ -180,12 +213,18 @@ function render() {
 
   if (S.view === 'play') {
     const hole = currentHole();
-    if (!S.course) html = V.playNoCourse();
+    if (!S.course) html = V.playNoCourse(S.home, S.settings.tee);
     else {
       title = S.course.name;
       const pos = position(hole);
-      const base = { hole, idx: S.holeIdx, count: S.course.holes.length, pos };
+      // Walking onto the green switches to the green view once per hole (you can switch back).
+      if (pos.kind === 'gps' && hole.green && !S.autoGreen[S.holeIdx] && distanceM(pos.pt, hole.green.center) < 30) {
+        S.autoGreen[S.holeIdx] = true;
+        S.mode = 'green';
+      }
+      const base = { hole, idx: S.holeIdx, count: S.course.holes.length, pos, tee: S.settings.tee, mode: hole.green ? S.mode : null };
       if (!hole.green) html = V.playUnmapped(base);
+      else if (S.mode === 'green') html = renderGreen(hole, pos, base);
       else if (!pos.pt) html = V.playNoPosition(base);
       else {
         const m = holeModel({
@@ -202,14 +241,16 @@ function render() {
     }
   } else if (S.view === 'bag') {
     title = S.course ? S.course.name : '';
-    html = V.bagView({ bag: S.bag, settings: S.settings, warnings: bagWarnings() });
+    const teeSets = S.course?.teeSets || S.home?.club?.courses?.[0]?.teeSets || null;
+    html = V.bagView({ bag: S.bag, settings: S.settings, warnings: bagWarnings() })
+      .replace('<h2>About the numbers</h2>', VG.homeSettings({ teeSets, tee: S.settings.tee, stimp: S.settings.stimp, strideFt: S.settings.strideFt, breakPct: S.settings.breakPct }) + '<h2>About the numbers</h2>');
   } else if (S.view === 'games') {
     const g = Games.renderGames();
     title = g.title;
     html = g.html;
   } else {
     title = S.course ? S.course.name : '';
-    html = V.coursesView({ ...S.search, recent: store.recent(), currentId: S.course?.id });
+    html = V.coursesView({ ...S.search, recent: store.recent(), currentId: S.course?.id, home: S.home, tee: S.settings.tee });
   }
 
   if (S.busy) html = `<div class="busy">${V.spinner}<p>${V.esc(S.busy)}</p></div>`;
@@ -228,18 +269,106 @@ function render() {
       if (el) { el.focus(); const v = el.value; el.value = ''; el.value = v; }
     }
   }
-  $('#topbar').innerHTML = V.topbar({ title, tournament: S.settings.tournament, showToggle: S.view === 'play' && !!S.course });
+  $('#topbar').innerHTML = V.topbar({ title, tournament: S.settings.tournament, showToggle: S.view === 'play' && !!S.course, switchable: S.view === 'play' && !!S.course });
   document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-current', t.dataset.view === S.view ? 'page' : 'false'));
 }
 
+// ---------- Green & putt ----------
+
+const surfaces = new Map();
+function surfaceFor(green) {
+  if (!green) return null;
+  if (!surfaces.has(green.id)) {
+    const s = makeSurface(greenData(green.id));
+    surfaces.set(green.id, s ? { s, field: slopeField(s, green.outline, 3) } : null);
+  }
+  return surfaces.get(green.id);
+}
+
+let readCache = { key: null, read: null };
+function renderGreen(hole, pos, base) {
+  const sf = surfaceFor(hole.green);
+  const pin = currentPin() || hole.green.center;
+  let ball = S.putt.ball, src = S.putt.src;
+  if (!ball && pos.kind === 'gps' && (pos.accM ?? 99) <= 12 && distanceM(pos.pt, hole.green.center) < 45) { ball = pos.pt; src = 'gps'; }
+  const viewFrom = ball || (pos.pt && distanceM(pos.pt, hole.green.center) < 600 ? pos.pt : teeOf(hole)) || null;
+  S.greenView = { viewFrom };
+  let read = null;
+  if (ball) {
+    const key = `${hole.green.id}|${ball.join()}|${pin.join()}|${S.settings.stimp}|${S.settings.breakPct}`;
+    if (readCache.key !== key) readCache = { key, read: readPutt({ surface: sf?.s || null, ball, hole: pin, stimp: S.settings.stimp, strength: S.settings.breakPct / 100 }) };
+    read = readCache.read;
+  }
+  const distFt = S.putt.src === 'walk' && S.putt.walked ? S.putt.walked.ft : ball ? distanceM(ball, pin) * FT : 0;
+  const svg = greenMapSvg({ green: hole.green, surface: sf?.s, field: sf?.field, viewFrom, pin, ball, path: sf ? read?.path : null, aim: sf && read && Math.abs(read.aimIn) >= 1.5 ? read.aimPoint : null, mode: S.putt.place });
+  return VG.greenMode({
+    ...base, svg, read, ball, ballSource: src, walked: S.putt.walked, hasSlope: !!sf, fit: greenData(hole.green.id)?.fit,
+    viewBearing: viewFrom ? bearing(viewFrom, hole.green.center) : 0, place: S.putt.place, stimp: S.settings.stimp, distFt, breakPct: S.settings.breakPct,
+  });
+}
+
+function renderSheet() {
+  const root = $('#sheet-root');
+  if (S.sheet === 'walk') root.innerHTML = VG.walkSheet({ ...S.walk, strideFt: S.settings.strideFt });
+  else if (S.sheet === 'courses') root.innerHTML = VG.courseSheet({ home: S.home, tee: S.settings.tee, currentId: S.course?.id, recent: store.recent() });
+}
+
+function stopWalk() {
+  if (S.walk.stop) { try { S.walk.stop(); } catch { /* ignore */ } }
+  S.walk.stop = null;
+}
+
+async function walkStart() {
+  stopWalk();
+  const w = S.walk;
+  Object.assign(w, { phase: 'walking', steps: 0, error: null, result: null, gpsFt: null, startPos: S.gps.status === 'ok' ? S.gps.pos : null });
+  renderSheet();
+  const det = createStepDetector({ onStep: (n) => { if (S.walk === w && w.phase === 'walking') { w.steps = n; renderSheet(); } } });
+  try {
+    const stop = await startMotion((t, x, y, z) => det.feed(t, x, y, z));
+    if (w.phase !== 'walking') { stop(); return; } // stopped while we were waiting for permission
+    w.stop = stop;
+  } catch (e) {
+    if (w.phase === 'walking') { w.phase = 'ready'; w.error = e.message; renderSheet(); }
+  }
+}
+
+function walkStop() {
+  const w = S.walk;
+  stopWalk();
+  if (w.calibrating) {
+    w.result = { stride: strideFromCalibration(w.steps, Number(w.calibFt)) };
+  } else {
+    if (w.steps < 1) { w.phase = 'ready'; w.error = 'No steps counted. Try again, or count them yourself.'; renderSheet(); return; }
+    w.result = stepsToFeet(w.steps, S.settings.strideFt);
+    const end = S.gps.status === 'ok' ? S.gps.pos : null;
+    w.gpsFt = w.startPos && end ? distanceM(w.startPos, end) * FT : null;
+  }
+  w.phase = 'done';
+  renderSheet();
+}
+
+function walkUse() {
+  const hole = currentHole();
+  if (!hole?.green) return;
+  const pin = currentPin() || hole.green.center;
+  const from = S.walk.startPos || S.greenView?.viewFrom || teeOf(hole) || hole.green.center;
+  const feet = S.walk.result.ft;
+  S.putt = { ...S.putt, ball: ballFromWalk(pin, from, feet), src: 'walk', walked: { ft: feet, steps: S.walk.steps } };
+  S.mode = 'green';
+  closeSheet();
+  toast(`${feet < 10 ? feet.toFixed(1) : Math.round(feet)} ft putt. Read below.`);
+}
+
 function savedCourses() {
-  return store.recent().map((r) => {
+  const builtin = (S.home?.club?.courses || []).map((c) => ({ id: c.id, name: c.name, pars: c.holes.map((h) => h.par), si: c.holes.map((h) => h.si) }));
+  return builtin.concat(store.recent().map((r) => {
     const c = store.course(r.id);
     if (!c) return null;
     const pars = c.holes.map((h) => h.par);
     const ok = (pars.length === 18 || pars.length === 9) && pars.every((p) => [3, 4, 5, 6].includes(p));
     return { id: c.id, name: c.name, pars: ok ? pars : null };
-  }).filter(Boolean);
+  }).filter(Boolean));
 }
 
 function bagWarnings() {
@@ -258,7 +387,8 @@ function openSheet(kind) {
   S.sheet = kind;
   const root = $('#sheet-root');
   const hole = currentHole();
-  if (kind === 'holes') root.innerHTML = V.holePicker({ holes: S.course.holes, idx: S.holeIdx });
+  if (kind === 'holes') root.innerHTML = V.holePicker({ holes: S.course.holes, idx: S.holeIdx, tee: S.settings.tee });
+  else if (kind === 'walk' || kind === 'courses') { S.sheet = kind; renderSheet(); }
   else root.innerHTML = V.mapSheet({ hole, setup: kind === 'map-setup', demo: S.demo });
   root.classList.add('open');
   document.body.classList.add('no-scroll');
@@ -284,6 +414,7 @@ function lastMappedCenter() {
 
 function closeSheet() {
   closeMap();
+  stopWalk();
   S.sheet = null;
   const root = $('#sheet-root');
   root.classList.remove('open');
@@ -312,6 +443,7 @@ function gotoHole(i) {
   if (n === S.holeIdx) return;
   S.holeIdx = n;
   S.spot = null;
+  resetHoleView();
   S.elev = { status: 'idle', key: null, dzFt: null, source: null };
   store.saveRound({ courseId: S.course.id, holeIdx: n, demo: S.demo });
   render();
@@ -371,6 +503,45 @@ document.addEventListener('click', (e) => {
 
   switch (act) {
     case 'go-courses': return setView('courses');
+    case 'go-courses-close': closeSheet(); return setView('courses');
+    case 'open-builtin': if (S.sheet) closeSheet(); return openBuiltin(el.dataset.id);
+    case 'switch-course': return openSheet('courses');
+    case 'mode': S.mode = el.dataset.v; render(); window.scrollTo({ top: 0 }); return;
+    case 'place': S.putt.place = el.dataset.v; return render();
+    case 'ball-clear': S.putt = { ...S.putt, ball: null, src: null, walked: null }; return render();
+    case 'gm-tap': {
+      const svg = el.querySelector('svg');
+      const hole = currentHole();
+      const spot = svg && hole?.green && tapToSpot(svg, e.clientX, e.clientY, hole.green, S.greenView?.viewFrom);
+      if (!spot) return toast('Tap on the green.');
+      if (S.putt.place === 'ball') {
+        S.putt = { ...S.putt, ball: spot, src: 'tap', walked: null, place: 'pin' };
+      } else {
+        S.pins[S.holeIdx] = spot;
+        if (!S.demo) store.savePin(S.course.id, S.holeIdx, spot);
+        S.elev.key = null;
+      }
+      return render();
+    }
+    case 'walk-open': S.walk = { ...S.walk, phase: 'ready', steps: 0, error: null, calibrating: false, result: null }; return openSheet('walk');
+    case 'calib-open': S.walk = { ...S.walk, phase: 'ready', steps: 0, error: null, calibrating: true, result: null }; return openSheet('walk');
+    case 'walk-start': return walkStart();
+    case 'walk-manual': stopWalk(); Object.assign(S.walk, { phase: 'manual', steps: 0, error: null, startPos: S.gps.status === 'ok' ? S.gps.pos : null }); return renderSheet();
+    case 'walk-step': S.walk.steps = Math.max(0, S.walk.steps + Number(el.dataset.d)); return renderSheet();
+    case 'walk-stop': return walkStop();
+    case 'walk-again': stopWalk(); Object.assign(S.walk, { phase: 'ready', steps: 0, result: null, error: null }); return renderSheet();
+    case 'walk-use': return walkUse();
+    case 'walk-close': return closeSheet();
+    case 'calib-save':
+      S.settings = store.saveSettings({ strideFt: Math.round(S.walk.result.stride * 100) / 100 });
+      toast(`Saved: ${S.settings.strideFt.toFixed(2)} ft per step.`);
+      Object.assign(S.walk, { phase: 'ready', steps: 0, calibrating: false, result: null });
+      if (S.view === 'play' && S.mode === 'green') { renderSheet(); render(); return; }
+      closeSheet();
+      return;
+    case 'tee': S.settings = store.saveSettings({ tee: el.dataset.v }); S.elev.key = null; return render();
+    case 'break-pct': S.settings = store.saveSettings({ breakPct: Math.min(150, Math.max(30, S.settings.breakPct + Number(el.dataset.d))) }); return render();
+    case 'stimp': S.settings = store.saveSettings({ stimp: Math.min(15, Math.max(6, S.settings.stimp + Number(el.dataset.d))) }); return render();
     case 'go-bag': return setView('bag');
     case 'demo': return loadDemo(0, true);
     case 'prev': return gotoHole(S.holeIdx - 1);
@@ -425,6 +596,7 @@ document.addEventListener('click', (e) => {
     }
     case 'open-saved': {
       const c = store.course(el.dataset.id);
+      if (S.sheet) closeSheet();
       if (c) startRound(c); else toast('That course isn’t saved anymore. Search for it again.');
       return;
     }
@@ -469,6 +641,7 @@ document.addEventListener('change', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.dataset?.act?.startsWith('g-') && Games.gamesInput(e.target)) return;
   if (e.target.name === 'q') S.search.query = e.target.value;
+  if (e.target.dataset?.act === 'calib-ft') S.walk.calibFt = e.target.value;
 });
 
 document.addEventListener('keydown', (e) => {
@@ -517,8 +690,10 @@ function nextToast() {
 // ---------- Start ----------
 
 function boot() {
+  loadHomeClub().then((d) => { S.home = d; render(); }).catch(() => {});
   const r = store.round();
   if (r && r.demo) loadDemo(r.holeIdx || 0);
+  else if (r && isBuiltin(r.courseId)) openBuiltin(r.courseId, r.holeIdx || 0);
   else if (r) {
     const c = store.course(r.courseId);
     if (c) startRound(c, { holeIdx: r.holeIdx || 0 });

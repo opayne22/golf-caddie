@@ -12,6 +12,8 @@ A phone app that works like a pocket caddie. On every hole it shows:
 
 **Live app:** https://opayne22.github.io/golf-caddie/ · self-checks: https://opayne22.github.io/golf-caddie/tests/
 
+**New: Raintree home club.** North and South are built in, with real scorecards, a slope map and putt read for every green, and walk-your-putt in feet. See [docs/RAINTREE.md](docs/RAINTREE.md).
+
 **New: Games tab.** Create or join a game with your group and see live scores, skins, junk and who owes who, with a 🔒 Locked mode for cash games and tournaments. Full guide, feature comparison and anti-cheat details: [docs/GAMES.md](docs/GAMES.md).
 
 It's a web app built for iPhone. You open it in Safari, tap **Share › Add to Home Screen**, and it opens full screen like a normal app. It costs nothing to run.
@@ -97,7 +99,7 @@ Other hosting options, for reference:
 
 Once it's online: open the link in Safari › Share › **Add to Home Screen**. The first time you open a course, allow location ("While Using").
 
-**Run the self-checks:** open `tests/index.html` from the local server above (http://localhost:8000/tests/). It should say **All 130 tests passed**. Games: open `tests/games.html`; it should say **All 110 games tests passed**.
+**Run the self-checks:** open `tests/index.html` from the local server above (http://localhost:8000/tests/). It should say **All 130 tests passed**. Games: open `tests/games.html`; it should say **All 110 games tests passed**. Raintree: `tests/raintree.html` → **All 56 Raintree tests passed**.
 
 ---
 
@@ -159,6 +161,9 @@ Once it's online: open the link in Safari › Share › **Add to Home Screen**. 
 | `js/store.js`, `js/gps.js` | Saving on the phone; following GPS |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Home Screen app and offline support |
 | `data/demo-osm.json` | The demo course (© OpenStreetMap contributors, ODbL) |
+| `js/club.js`, `data/raintree.json` | Built-in home club (Raintree North + South). Rebuilt by `tools/build_raintree.py` |
+| `js/greenread.js`, `js/greenmap.js` | Green slope map and putt simulation |
+| `js/putt.js`, `js/views-green.js` | Walk-your-putt step counter; green, putt, course-switcher screens |
 | `js/game/` | **Games tab**: signing (`crypto.js`), rules and anti-cheat (`engine.js`), scoring and money (`formats.js`), live sync (`sync.js`), screens (`ui.js`) |
 | `tests/` | Self-checks (`index.html` caddie, `games.html` games) and the two sample courses they use |
 

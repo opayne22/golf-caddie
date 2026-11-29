@@ -456,3 +456,46 @@ p { margin: 0 0 var(--s3); }
 .course-main:disabled { opacity: .45; cursor: default; }
 .note .link { min-height: 0; padding: 0 0 0 4px; font-size: inherit; }
 .gm-entry.theirs .gm-val { color: var(--muted); opacity: .55; }
+
+/* ---------- Home club, course switcher, Approach / Green tabs ---------- */
+.center { text-align: center; }
+.home-club h2 { margin: 2px 0 var(--s3); }
+.home-courses { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+.home-course {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--s4);
+  border-radius: 14px; border: 1px solid var(--line); background: var(--bg); text-align: left; min-height: 96px;
+}
+.home-course.current { border-color: var(--brand); background: var(--brand-soft); }
+.hc-name { font-size: 22px; font-weight: 800; letter-spacing: -.02em; color: var(--brand); }
+.hc-meta { font-size: 13px; color: var(--muted); }
+.topbar-switch { border: 0; background: none; padding: 6px 0; display: inline-flex; align-items: center; gap: 4px; max-width: 70%; }
+.chev-down { display: inline-grid; transform: rotate(90deg); color: var(--muted); font-size: 14px; }
+.mode-tabs { margin-top: var(--s3); }
+
+/* ---------- Green & putt ---------- */
+.green-big .card-head { align-items: center; margin-bottom: var(--s2); }
+.seg-small button { min-height: 34px; padding: 0 var(--s3); font-size: 13px; }
+.gm-wrap { background: var(--brand-soft); cursor: crosshair; }
+.gm-wrap svg.green-map { display: block; width: 100%; height: auto; }
+.gm-green { fill: var(--green-fill); }
+.gm-edge { fill: none; stroke: #fff; stroke-width: 2; }
+.gm-arrow path { fill: none; stroke: rgba(255, 255, 255, .85); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.gm-arrow.faint path { stroke: rgba(255, 255, 255, .45); stroke-width: 1.2; }
+.gm-arrow.steep path { stroke: #fff3b0; stroke-width: 2.2; }
+.gm-putt { fill: none; stroke: #fff; stroke-width: 2.5; stroke-dasharray: 5 4; stroke-linecap: round; }
+.gm-ball { fill: #fff; stroke: #1b1b1b; stroke-width: 1.5; }
+.read-top { display: flex; justify-content: space-between; gap: var(--s4); align-items: flex-start; }
+.read-big { font: 800 56px/1 var(--font-num); letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin: 4px 0; }
+.read-big .unit { font-size: 18px; font-weight: 650; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
+.read-aim { text-align: right; max-width: 55%; }
+.read-aimtext { font-size: 20px; font-weight: 800; color: var(--brand); line-height: 1.2; margin-top: 4px; }
+.read-rows { margin: var(--s3) 0 var(--s2); }
+.read .note { margin: var(--s2) 0; }
+.walk-count { display: flex; flex-direction: column; align-items: center; margin: var(--s4) 0 var(--s2); }
+.walk-num { font: 800 72px/1 var(--font-num); font-variant-numeric: tabular-nums; }
+.walk-label { color: var(--muted); font-weight: 650; }
+.walk-steppers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+.walk-steppers .btn { min-height: 64px; font-size: 32px; }
+.stimp-val { display: grid; place-items: center; width: 52px; height: 40px; font-weight: 750; border-left: 1px solid var(--line); border-right: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.gm-aimline { stroke: #ffe066; stroke-width: 1.5; opacity: .9; }
+.gm-aim { fill: none; stroke: #ffe066; stroke-width: 2.5; }

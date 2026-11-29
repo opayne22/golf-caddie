@@ -27,7 +27,7 @@ function remove(key) {
   try { localStorage.removeItem(P + key); } catch { /* ignore */ }
 }
 
-const DEFAULT_SETTINGS = { tournament: false, shape: 'straight', onboarded: false };
+const DEFAULT_SETTINGS = { tournament: false, shape: 'straight', onboarded: false, tee: 'White', stimp: 10, strideFt: 2.5, breakPct: 100 };
 
 export const store = {
   settings() {

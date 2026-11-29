@@ -205,12 +205,21 @@ function createView() {
     </section>`;
 }
 
+/** Stroke index from the course scorecard. For 9 holes, the front nine re-ranked 1–9. */
+function siFor(d) {
+  if (!d.si || d.si.length !== 18) return null;
+  if (d.holes === 18) return d.si;
+  const front = d.si.slice(0, 9);
+  const order = [...front].sort((a, b) => a - b);
+  return front.map((v) => order.indexOf(v) + 1);
+}
+
 function draftToRules(d) {
   const players = d.players.filter((p) => p.name.trim()).map((p, i) => ({
     seat: `p${i + 1}`, name: p.name.trim(), hcp: p.hcp === '' || p.hcp == null ? null : Number(p.hcp), card: Number(p.card) || 1, team: d.teams && p.team ? p.team : null,
   }));
   return {
-    name: d.name.trim(), mode: d.mode, holes: d.holes, pars: d.pars.slice(0, d.holes), si: null,
+    name: d.name.trim(), mode: d.mode, holes: d.holes, pars: d.pars.slice(0, d.holes), si: siFor(d),
     format: d.format, handicaps: d.handicaps, players, organizerSeat: d.playing && players.length ? 'p1' : null,
     skins: { on: d.skinsOn, per: Number(d.skinsPer) || 0, carry: d.carry, net: d.handicaps && d.skinsNet },
     junk: { on: d.junkOn, per: Number(d.junkPer) || 0 },
@@ -641,6 +650,7 @@ export function gamesChange(el) {
     d.courseId = el.value;
     const c = el.value ? ctx.savedCourses().find((x) => x.id === el.value) : null;
     d.pars = c && c.pars ? c.pars : [...STD_PARS];
+    d.si = c && c.si ? c.si : null;
     if (c && c.pars && c.pars.length === 9) d.holes = 9;
     ctx.rerender();
     return true;
