@@ -1,6 +1,7 @@
 // HTML for each screen. Functions take plain data and return strings. No state lives here.
 
 import { shortName } from './caddie.js';
+import { aerialHtml, courseThumb } from './aerial.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sign = (n) => (n > 0 ? `+${n}` : `${n}`);
@@ -32,11 +33,16 @@ export function topbar({ title, tournament, showToggle, switchable }) {
 // ---------- Play: empty states ----------
 
 export function playNoCourse(home, tee) {
+  const showcase = home?.club?.courses?.[0]?.holes?.[17];
+  const pic = showcase ? aerialHtml({ tee: showcase.tees?.[tee] || showcase.tee, line: showcase.line || [], green: showcase.green }, { h: 250, lines: false }) : '';
   return `
-    <section class="empty">
-      <div class="empty-art">${icon.flag}</div>
-      <h1>Your pocket caddie</h1>
-      <p>Yards, wind, the right club from <b>your</b> distances, and a read on every green.</p>
+    <section class="welcome ${pic ? 'has-pic' : ''}">
+      ${pic || `<div class="empty-art">${icon.flag}</div>`}
+      <div class="welcome-text">
+        <div class="eyebrow">${home ? esc(home.club.name) : 'Golf Caddie'}</div>
+        <h1>Your pocket caddie</h1>
+        <p>Yards, wind, the right club from <b>your</b> distances, and a read on every green.</p>
+      </div>
     </section>
     ${home ? homeClubCard(home, tee) : ''}
     <button class="btn btn-ghost btn-block" data-act="go-courses">${icon.search}<span>Another course</span></button>
@@ -53,7 +59,10 @@ export function homeClubCard(home, tee, currentId) {
       <div class="home-courses">
         ${home.club.courses.map((c) => {
           const ts = c.teeSets.find((t) => t.name === tee) || c.teeSets[0];
+          const sig = c.holes[c.holes.length - 1];
+          const pic = sig ? aerialHtml({ tee: sig.tees?.[ts.name] || sig.tee, line: sig.line || [], green: sig.green }, { h: 112, w: 250, coverW: 290, lines: false, cls: 'hc-pic' }) : '';
           return `<button class="home-course ${c.id === currentId ? 'current' : ''}" data-act="open-builtin" data-id="${esc(c.id)}">
+            ${pic}
             <span class="hc-name">${esc(c.short)}</span>
             <span class="hc-meta">Par ${c.par} · ${ts.yards.toLocaleString()} yds</span>
             <span class="hc-meta">${esc(ts.name)} tees${c.id === currentId ? ' · playing' : ''}</span>
@@ -63,9 +72,28 @@ export function homeClubCard(home, tee, currentId) {
     </section>`;
 }
 
-export function holeHeader({ hole, idx, count, tee, mode }) {
+export function holeHeader({ hole, idx, count, tee, mode, pos }) {
   const yds = hole.yards && tee ? hole.yards[tee] : null;
   const sub = [hole.par ? `Par ${hole.par}` : null, yds ? `${yds} yds` : null, hole.si ? `SI ${hole.si}` : null].filter(Boolean).join(' · ') || `${idx + 1} of ${count}`;
+  const you = pos && ['gps', 'spot', 'demo'].includes(pos.kind) ? pos.pt : null;
+  const pic = hole.green ? aerialHtml({ tee: hole.tees?.[tee] || hole.tee || null, line: hole.line || [], green: hole.green }, { h: 250, player: you, bottom: 70 }) : '';
+  if (pic) {
+    return `
+    <section class="hole-hero">
+      ${pic}
+      <div class="hh-shade"></div>
+      <button class="icon-btn hh-nav hh-prev" data-act="prev" aria-label="Previous hole" ${idx === 0 ? 'disabled' : ''}>${icon.chevL}</button>
+      <button class="icon-btn hh-nav hh-next" data-act="next" aria-label="Next hole" ${idx === count - 1 ? 'disabled' : ''}>${icon.chevR}</button>
+      <button class="hh-title" data-act="holes" aria-label="Pick a hole">
+        <span class="hh-num">Hole ${esc(hole.label)}</span>
+        <span class="hh-sub">${esc(sub)}</span>
+      </button>
+    </section>
+    ${hole.green && mode ? `<div class="segmented mode-tabs" role="tablist">
+      <button role="tab" aria-selected="${mode === 'approach'}" class="${mode === 'approach' ? 'active' : ''}" data-act="mode" data-v="approach">Approach</button>
+      <button role="tab" aria-selected="${mode === 'green'}" class="${mode === 'green' ? 'active' : ''}" data-act="mode" data-v="green">Green &amp; putt</button>
+    </div>` : ''}`;
+  }
   return `
     <section class="hole-head">
       <button class="icon-btn" data-act="prev" aria-label="Previous hole" ${idx === 0 ? 'disabled' : ''}>${icon.chevL}</button>
@@ -95,7 +123,7 @@ export function positionPill(pos) {
 
 export function playUnmapped({ hole, idx, count, pos, tee, mode }) {
   return `
-    ${holeHeader({ hole, idx, count, tee, mode })}
+    ${holeHeader({ hole, idx, count, tee, mode, pos })}
     ${positionPill(pos)}
     <section class="card empty-card">
       <div class="empty-art small">${icon.map}</div>
@@ -108,7 +136,7 @@ export function playUnmapped({ hole, idx, count, pos, tee, mode }) {
 export function playNoPosition({ hole, idx, count, pos, tee, mode }) {
   const denied = pos.why === 'denied';
   return `
-    ${holeHeader({ hole, idx, count, tee, mode })}
+    ${holeHeader({ hole, idx, count, tee, mode, pos })}
     ${positionPill(pos)}
     <section class="card empty-card">
       ${denied ? `<h2>Location is off</h2>
@@ -124,7 +152,7 @@ export function playHole({ hole, idx, count, pos, m, weatherState, elevState, wh
   const yd = (n) => (n == null ? '–' : n);
   if (m.tournament) {
     return `
-      ${holeHeader({ hole, idx, count, tee, mode })}
+      ${holeHeader({ hole, idx, count, tee, mode, pos })}
       ${positionPill(pos)}
       <section class="card hero">
         <div class="eyebrow">${m.pinSet ? 'To the pin' : 'To the middle'}</div>
@@ -147,7 +175,7 @@ export function playHole({ hole, idx, count, pos, m, weatherState, elevState, wh
     : `<div class="club club-empty"><a href="#" data-act="go-bag">Add your clubs</a> to get a club pick</div>`;
 
   return `
-    ${holeHeader({ hole, idx, count, tee, mode })}
+    ${holeHeader({ hole, idx, count, tee, mode, pos })}
     ${positionPill(pos)}
     <section class="card hero">
       ${!m.wind && m.dzFt == null && weatherState.status === 'error' && elevState.status === 'error'
@@ -324,6 +352,7 @@ export function coursesView({ query, state, results, error, recent, currentId, l
       <div class="card list">
         ${recent.map((r) => `
           <div class="course-row ${r.id === currentId ? 'current' : ''}">
+            ${courseThumb(r.center)}
             <button class="course-main" data-act="open-saved" data-id="${esc(r.id)}">
               <span class="course-name">${esc(r.name)}</span>
               <span class="course-meta">${r.mapped != null && r.mapped < r.holes ? `${r.mapped} of ${r.holes} holes set up` : `${r.holes} holes`}${r.id === currentId ? ' · playing now' : ''}</span>
@@ -343,7 +372,7 @@ export function coursesView({ query, state, results, error, recent, currentId, l
 
 function courseRow(r, act) {
   const meta = [r.place, r.distanceMi != null ? `${r.distanceMi < 10 ? r.distanceMi.toFixed(1) : Math.round(r.distanceMi)} mi` : ''].filter(Boolean).join(' · ');
-  return `<div class="course-row"><button class="course-main" data-act="${act}" data-id="${esc(r.id)}">
+  return `<div class="course-row">${courseThumb(r.center)}<button class="course-main" data-act="${act}" data-id="${esc(r.id)}">
     <span class="course-name">${esc(r.name)}</span><span class="course-meta">${esc(meta)}</span></button>
     <span class="chev">${icon.chevR}</span></div>`;
 }

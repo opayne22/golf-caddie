@@ -351,7 +351,7 @@ function render() {
     html = g.html;
   } else {
     title = S.course ? S.course.name : '';
-    html = V.coursesView({ ...S.search, recent: store.recent(), currentId: S.course?.id, home: S.home, tee: S.settings.tee });
+    html = V.coursesView({ ...S.search, recent: store.recent().map((r) => ({ ...r, center: store.course(r.id)?.center || null })), currentId: S.course?.id, home: S.home, tee: S.settings.tee });
   }
 
   if (S.busy) html = `<div class="busy">${V.spinner}<p>${V.esc(S.busy)}</p></div>`;

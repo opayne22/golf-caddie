@@ -613,3 +613,102 @@ svg.trend { width: 100%; height: 120px; color: var(--brand); margin-top: var(--s
 @keyframes lvflash { 0%, 30% { background: color-mix(in srgb, var(--ok) 35%, var(--card)); } 100% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .lv td.fresh { animation: none; outline: 2px solid var(--ok); outline-offset: -2px; } }
 @media (max-width: 380px) { .lv .c2 { min-width: 88px; max-width: 88px; } .lv .c3 { left: 124px; } .lv-name, .lv td.c2 small { max-width: 82px; } }
+
+/* ================= Raintree look (club colors, fonts, course pictures) ================= */
+/* Colors and fonts match Raintree Country Club's own site: burgundy #820024, cream, Oswald + Lato. */
+@font-face { font-family: 'Oswald'; font-style: normal; font-weight: 200 700; font-display: swap; src: url('../fonts/oswald.woff2') format('woff2'); }
+@font-face { font-family: 'Lato'; font-style: normal; font-weight: 400; font-display: swap; src: url('../fonts/lato-400.woff2') format('woff2'); }
+@font-face { font-family: 'Lato'; font-style: normal; font-weight: 700; font-display: swap; src: url('../fonts/lato-700.woff2') format('woff2'); }
+@font-face { font-family: 'Lato'; font-style: normal; font-weight: 900; font-display: swap; src: url('../fonts/lato-900.woff2') format('woff2'); }
+
+:root {
+  --bg: #f6efea; --card: #fffdfb; --ink: #2b2326; --muted: #76696d; --line: #eadfd9;
+  --brand: #820024; --brand-ink: #ffffff; --brand-soft: #f6e5e9; --brand-deep: #5c0019;
+  --flag: #d0342c; --ok: #2f8a52;
+  --shadow: 0 1px 2px rgba(60, 20, 30, .05), 0 6px 18px rgba(60, 20, 30, .06);
+  --font: 'Lato', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-num: 'Oswald', -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  --font-head: 'Oswald', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #140e10; --card: #1f171a; --ink: #f4ecee; --muted: #ad9ea3; --line: #33262b;
+    --brand: #e46e8c; --brand-ink: #1b0a10; --brand-soft: #3a1c26; --brand-deep: #3a0a19;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .35);
+  }
+}
+:root[data-theme="dark"] { --bg: #140e10; --card: #1f171a; --ink: #f4ecee; --muted: #ad9ea3; --line: #33262b; --brand: #e46e8c; --brand-ink: #1b0a10; --brand-soft: #3a1c26; --brand-deep: #3a0a19; }
+
+/* Type: Oswald for headings and numbers, Lato for everything else */
+h1, h2, .hh-num, .hole-num, .eyebrow, .tile-label, .fcb-label, .gm-title, .plan-price, .sb-label, .lv thead th { font-family: var(--font-head); }
+h1 { font-weight: 600; letter-spacing: .005em; text-transform: uppercase; font-size: 30px; }
+h2 { font-weight: 600; letter-spacing: .01em; }
+.eyebrow, .tile-label, .fcb-label { font-weight: 500; letter-spacing: .12em; }
+.big { font-family: var(--font-num); font-weight: 600; letter-spacing: -.01em; }
+.tile-val, .fcb-val, .sb-val, .sb-total { font-family: var(--font-num); font-weight: 600; }
+.sb-label { font-weight: 500; letter-spacing: .02em; text-transform: uppercase; font-size: 14px; }
+
+/* Club header bar */
+.topbar { background: var(--brand-deep, #5c0019); color: #fff; box-shadow: 0 1px 0 rgba(0,0,0,.08); }
+@media (prefers-color-scheme: light) { .topbar { background: #820024; } }
+.topbar .topbar-title, .topbar .topbar-switch { color: #fff; font-family: var(--font-head); font-weight: 500; letter-spacing: .04em; text-transform: uppercase; font-size: 15px; }
+.topbar .chev-down { opacity: .8; }
+.topbar .pill { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.35); color: #fff; }
+.topbar .pill-on { background: #fff; color: #820024; border-color: #fff; }
+
+/* Cleaner cards: hairline border instead of heavy shadow */
+.card { border: 1px solid var(--line); box-shadow: var(--shadow); }
+.btn-primary { box-shadow: 0 4px 12px color-mix(in srgb, var(--brand) 30%, transparent); }
+.segmented .active { color: var(--brand); font-weight: 700; }
+
+/* Aerial course pictures */
+.aerial { position: relative; overflow: hidden; background: linear-gradient(160deg, #3d5a3a, #2a4128); border-radius: var(--r); isolation: isolate; }
+.aer-layer { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.aer-layer img { position: absolute; width: 256px; height: 256px; max-width: none; user-select: none; -webkit-user-drag: none; }
+.aer-svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+.aer-line { fill: none; stroke: #fff; stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-dasharray: 6 5; stroke-linecap: round; opacity: .9; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+.aer-green { fill: rgba(140, 220, 150, .18); stroke: rgba(255, 255, 255, .85); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.aer-tee { fill: #fff; stroke: #820024; stroke-width: 3; }
+.aer-pole { stroke: #fff; stroke-width: 2; }
+.aer-flag { fill: #e23b3b; }
+.aer-you { fill: #3b82f6; stroke: #fff; stroke-width: 3; filter: drop-shadow(0 0 4px rgba(59,130,246,.8)); }
+.aer-credit { position: absolute; right: 8px; bottom: 6px; font-size: 9px; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px rgba(0,0,0,.6); z-index: 2; pointer-events: none; }
+
+/* Hole header with the picture */
+.hole-hero { position: relative; margin: var(--s2) calc(-1 * var(--s2)) 0; }
+.hole-hero .aerial { border-radius: 18px; }
+.hh-shade { position: absolute; inset: 0; border-radius: 18px; pointer-events: none; background: linear-gradient(180deg, rgba(20,5,10,0) 45%, rgba(20,5,10,.72) 100%); }
+.hh-title { position: absolute; left: 60px; right: 60px; bottom: 12px; border: 0; background: none; color: #fff; text-align: center; padding: 4px; }
+.hh-num { display: block; font-size: 30px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; line-height: 1.1; text-shadow: 0 2px 8px rgba(0,0,0,.45); }
+.hh-sub { display: block; font-size: 14px; font-weight: 700; opacity: .92; text-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.hh-nav { position: absolute; bottom: 14px; background: rgba(255,255,255,.92); color: #2b2326; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.hh-nav:disabled { opacity: .35; }
+.hh-prev { left: 12px; } .hh-next { right: 12px; }
+.hole-hero + .mode-tabs { margin-top: var(--s3); }
+
+/* Welcome screen */
+.welcome { position: relative; text-align: center; margin-top: var(--s2); }
+.welcome.has-pic { margin: var(--s2) calc(-1 * var(--s2)) 0; }
+.welcome.has-pic .aerial { border-radius: 20px; }
+.welcome.has-pic .welcome-text { position: absolute; left: 0; right: 0; bottom: 0; padding: var(--s6) var(--s5) var(--s5); color: #fff; border-radius: 0 0 20px 20px;
+  background: linear-gradient(180deg, rgba(20,5,10,0), rgba(60,0,20,.85)); }
+.welcome.has-pic .eyebrow { color: rgba(255,255,255,.85); }
+.welcome.has-pic h1 { color: #fff; margin: 2px 0 4px; font-size: 34px; }
+.welcome.has-pic p { color: rgba(255,255,255,.9); margin: 0; font-size: 15px; }
+.welcome:not(.has-pic) { padding-top: var(--s6); }
+
+/* Home club course cards with pictures */
+.home-course { padding: 0; overflow: hidden; background: var(--card); gap: 0; min-height: 0; }
+.home-course .hc-pic { width: 100%; border-radius: 0; }
+.home-course .hc-name { padding: var(--s3) var(--s3) 0; font-family: var(--font-head); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; font-size: 22px; }
+.home-course .hc-meta { padding: 0 var(--s3); }
+.home-course .hc-meta:last-child { padding-bottom: var(--s3); }
+.home-course.current { box-shadow: 0 0 0 2px var(--brand); }
+
+/* Course thumbnails in lists */
+.thumb { position: relative; flex: none; width: 56px; height: 56px; border-radius: 12px; overflow: hidden; background: linear-gradient(160deg, #3d5a3a, #2a4128); margin-right: var(--s1); }
+.thumb img { position: absolute; width: 256px; height: 256px; max-width: none; }
+
+/* Live grid in club colors */
+.lv-hole .sub { background: color-mix(in srgb, var(--brand) 78%, #000); }
+.lv thead th { font-weight: 500; letter-spacing: .04em; }

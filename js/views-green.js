@@ -48,7 +48,7 @@ export function greenMode({ hole, idx, count, pos, tee, svg, read, ball, ballSou
     </section>`;
   }
   return `
-    ${holeHeader({ hole, idx, count, tee, mode: 'green' })}
+    ${holeHeader({ hole, idx, count, tee, mode: 'green', pos })}
     ${positionPill(pos)}
     <section class="card green-big">
       <div class="card-head">
