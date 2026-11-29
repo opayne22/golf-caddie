@@ -12,6 +12,8 @@ A phone app that works like a pocket caddie. On every hole it shows:
 
 **Live app:** https://opayne22.github.io/golf-caddie/ · self-checks: https://opayne22.github.io/golf-caddie/tests/
 
+**New: Games tab.** Create or join a game with your group and see live scores, skins, junk and who owes who, with a 🔒 Locked mode for cash games and tournaments. Full guide, feature comparison and anti-cheat details: [docs/GAMES.md](docs/GAMES.md).
+
 It's a web app built for iPhone. You open it in Safari, tap **Share › Add to Home Screen**, and it opens full screen like a normal app. It costs nothing to run.
 It is **not** an Apple Watch app yet. That needs Xcode (see "What's next").
 
