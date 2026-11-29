@@ -39,7 +39,7 @@ export function checkRules(r) {
   }
   if (r.organizerSeat != null && !seats.has(r.organizerSeat)) errs.push('Organizer seat is not a player.');
   const money = (v) => v == null || (typeof v === 'number' && v >= 0 && v <= 10000);
-  if (!money(r.skins?.per) || !money(r.junk?.per) || !money(r.pot?.entry)) errs.push('Money amounts must be between $0 and $10,000.');
+  if (!money(r.skins?.per) || !money(r.junk?.per) || !money(r.pot?.entry) || !money(r.nassau?.per)) errs.push('Money amounts must be between $0 and $10,000.');
   if (r.pot?.split && (r.pot.split.reduce((a, b) => a + b, 0) !== 100)) errs.push('Payout split must add up to 100%.');
   return errs;
 }
@@ -193,6 +193,17 @@ function apply(st, ev, note) {
       st.attest[p.seat] = new Set();
       return note(ev, true, `${p.name} added${st.started ? ' late' : ''}`);
     }
+    case 'withdraw': {
+      // A player leaves mid-round (hurt, has to go…). Their scores so far stay; they drop out of positions and payouts.
+      const seat = st.seats[b.seat];
+      if (!seat) return note(ev, false, 'Ignored: no such player');
+      if (!(isOrg || seatOf(st, ev.k) === b.seat)) return note(ev, false, 'Ignored: only the player or the organizer can withdraw a player');
+      if (st.ended) return note(ev, false, 'Ignored: game is over');
+      if (seat.wd) return note(ev, false, `Ignored: ${seat.name} already withdrew`);
+      if (st.final[b.seat]) return note(ev, false, 'Ignored: card already signed');
+      seat.wd = { after: Object.keys(st.scores[b.seat] || {}).length };
+      return note(ev, true, `${seat.name} withdrew after ${seat.wd.after} hole${seat.wd.after === 1 ? '' : 's'}${isOrg && seatOf(st, ev.k) !== b.seat ? ' (by the organizer)' : ''}`);
+    }
     case 'start':
       if (!isOrg) return note(ev, false, 'Ignored: only the organizer can start');
       if (st.started && locked) return note(ev, false, 'Already started');
@@ -239,6 +250,7 @@ function applyScore(st, ev, note, { who, locked, isOrg }) {
     const p = st.seats[en.seat];
     if (!p) { parts.push('unknown player skipped'); continue; }
     if (!Number.isInteger(en.s) || en.s < 1 || en.s > 20) { parts.push(`${p.name}: bad score skipped`); continue; }
+    if (p.wd) { parts.push(`${p.name}: withdrew, skipped`); continue; }
     if (locked && mySeat !== en.seat && st.seats[mySeat]?.card !== p.card) { parts.push(`${p.name}: not on your card, skipped`); continue; }
     if (st.final[en.seat]) { parts.push(`${p.name}: card already signed, skipped`); continue; }
     const junk = Array.isArray(en.junk) ? en.junk.filter((j) => JUNK.includes(j)) : [];

@@ -429,6 +429,63 @@ await safe('sync', async () => {
   check('…nothing flagged as tampering', !sa.state.log.some((l) => /two different versions/.test(l.msg)));
 });
 
+
+// ---------------- Nassau and players leaving mid-round ----------------
+section('Nassau and withdrawals (new)');
+await safe('nassau', async () => {
+  const w = await world(rules({ nassau: { on: true, per: 5 } }));
+  const evs = [...w.evs];
+  // Front: Owen 36, Gus 35 (birdie on 3), Dave 37 (bogey on 4) → Gus wins.
+  // Back: Owen 36, Gus 37 (bogey on 12), Dave 36 → Owen and Dave tie → push. Overall: Owen 72, Gus 72 → push.
+  const delta = { p1: {}, p2: { 3: -1, 12: 1 }, p3: { 4: 1 } };
+  for (let h = 1; h <= 18; h++) {
+    evs.push(await w.mk(w.A, 'score', { hole: h, entries: ['p1', 'p2', 'p3'].map((seat) => ({ seat, s: PARS[h - 1] + (delta[seat][h] || 0) })) }));
+    if (h === 5) {
+      const mid = F.nassau(await w.run(evs));
+      eq('front 9 is "live" with 5 of 9 holes in', [mid.bets[0].status, mid.bets[0].thru], ['live', 5]);
+    }
+  }
+  const st = await w.run(evs);
+  const n = F.nassau(st);
+  eq('three bets on 18 holes', n.bets.map((b) => b.name), ['Front 9', 'Back 9', 'Overall']);
+  eq('front 9 won by Gus', [n.bets[0].status, n.bets[0].winner], ['won', 'Gus']);
+  eq('back 9 and overall are pushes (ties)', [n.bets[1].status, n.bets[2].status], ['push', 'push']);
+  eq('money: Gus +$10, Owen −$5, Dave −$5', [n.money.p1, n.money.p2, n.money.p3], [-5, 10, -5]);
+  eq('Nassau is part of settle up', F.settleUp(st).net.p2, 10);
+  const w9 = await world(rules({ holes: 9, pars: PARS.slice(0, 9), nassau: { on: true, per: 2 } }));
+  eq('9-hole game has one bet (overall)', F.nassau(await w9.run(w9.evs)).bets.map((b) => b.name), ['Overall']);
+});
+
+await safe('withdraw', async () => {
+  const w = await world(rules({ skins: { on: true, per: 1, carry: true }, pot: { entry: 10, split: [100] } }));
+  const evs = [...w.evs];
+  evs.push(await w.mk(w.B, 'claim', { seat: 'p2' }));
+  for (let h = 1; h <= 3; h++) evs.push(await w.mk(w.A, 'score', { hole: h, entries: ['p1', 'p2', 'p3'].map((seat) => ({ seat, s: PARS[h - 1] })) }));
+  evs.push(await w.mk(w.B, 'withdraw', { seat: 'p3' }));
+  evs.push(await w.mk(w.A, 'withdraw', { seat: 'p3' }));
+  for (let h = 4; h <= 18; h++) {
+    const entries = [{ seat: 'p1', s: PARS[h - 1] - (h === 5 ? 1 : 0) }, { seat: 'p2', s: PARS[h - 1] }, { seat: 'p3', s: 1 }];
+    evs.push(await w.mk(w.A, 'score', { hole: h, entries }));
+  }
+  const st = await w.run(evs);
+  check('a player can\'t withdraw someone else', st.log.some((l) => !l.ok && /only the player or the organizer/.test(l.msg)));
+  eq('the organizer can withdraw a player; it records when', st.seats.p3.wd, { after: 3 });
+  eq('scores for a withdrawn player are ignored', [st.scores.p3[3]?.s, st.scores.p3[4]], [PARS[2], undefined]);
+  const lb = F.leaderboard(st);
+  eq('withdrawn player shows WD at the bottom', [lb.at(-1).name, lb.at(-1).pos], ['Dave', 'WD']);
+  eq('the others still get positions', lb.slice(0, 2).map((x) => x.pos), ['1', '2']);
+  const sk = F.skins(st);
+  eq('skins carry on without the withdrawn player (hole 4 tied, hole 5 won)', [sk.holes[3].status, sk.holes[4].status, sk.holes[4].name], ['tied', 'won', 'Owen']);
+  const pt = F.pot(st);
+  eq('withdrawn player paid the entry but can\'t win the pot', [pt.money.p1, pt.money.p3], [20, -10]);
+  const lw = await world(rules({ mode: 'locked' }));
+  const le = [...lw.evs, await lw.mk(lw.A, 'start', {}), await lw.mk(lw.C, 'claim', { seat: 'p3' }), await lw.mk(lw.C, 'withdraw', { seat: 'p3' }), await lw.mk(lw.A, 'end', {})];
+  const ls = await lw.run(le);
+  check('a player can withdraw themself in a locked game', !!ls.seats.p3.wd);
+  eq('an unsigned card from a withdrawn player doesn\'t block final money', F.moneyStatus({ ...ls, final: { p1: true, p2: true, p3: false } }), 'final');
+  eq('…but anyone else\'s unsigned card still does', F.moneyStatus({ ...ls, final: { p1: true, p2: false, p3: false } }), 'unsigned');
+});
+
 // ---------------- report ----------------
 const pass = results.filter((r) => r.pass).length, fail = results.length - pass;
 const s = document.getElementById('summary');

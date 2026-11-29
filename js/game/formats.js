@@ -46,7 +46,7 @@ export function playerRows(st) {
       if (sc.status === 'disputed') disputed++;
     }
     return {
-      seat: p.seat, name: p.name, team: p.team || null, card: p.card, hcp: p.hcp ?? null, late: !!p.late, joined: !!p.key,
+      seat: p.seat, name: p.name, team: p.team || null, card: p.card, hcp: p.hcp ?? null, late: !!p.late, joined: !!p.key, wd: !!p.wd,
       thru, gross, toPar: gross - par, net, netToPar: net - par, points: pts, changed, disputed, final: !!st.final[p.seat],
     };
   });
@@ -57,16 +57,19 @@ export function leaderboard(st) {
   const r = st.rules;
   const rows = playerRows(st);
   const key = (x) => (r.format === 'stableford' ? -x.points : r.handicaps ? x.netToPar : x.toPar);
-  rows.sort((a, b) => (a.thru === 0) - (b.thru === 0) || key(a) - key(b) || b.thru - a.thru || a.name.localeCompare(b.name));
+  // Withdrawn players go to the bottom, then players with no scores yet.
+  const out = (x) => (x.wd ? 2 : x.thru === 0 ? 1 : 0);
+  rows.sort((a, b) => out(a) - out(b) || key(a) - key(b) || b.thru - a.thru || a.name.localeCompare(b.name));
   let pos = 0;
   rows.forEach((x, i) => {
+    if (x.wd) { x.pos = 'WD'; return; }
     if (x.thru === 0) { x.pos = '–'; return; }
     if (i === 0 || key(x) !== key(rows[i - 1]) || rows[i - 1].thru === 0) pos = i + 1;
     x.posNum = pos;
   });
   rows.forEach((x) => {
-    if (x.thru === 0) return;
-    const tied = rows.filter((y) => y.thru > 0 && y.posNum === x.posNum).length > 1;
+    if (x.thru === 0 || x.wd) return;
+    const tied = rows.filter((y) => y.thru > 0 && !y.wd && y.posNum === x.posNum).length > 1;
     x.pos = `${tied ? 'T' : ''}${x.posNum}`;
   });
   return rows;
@@ -111,7 +114,9 @@ export function skins(st) {
   const won = Object.fromEntries(players.map((p) => [p.seat, 0]));
   for (const h of range(r.holes)) {
     const entries = players.map((p) => ({ p, sc: st.scores[p.seat]?.[h] })).filter((x) => x.sc);
-    const ready = entries.length === n || (st.ended && entries.length > 0);
+    // A hole is ready when everyone still playing it has a score (a withdrawn player only counts on holes they finished).
+    const needed = players.filter((p) => !p.wd || st.scores[p.seat]?.[h]).length;
+    const ready = (entries.length === needed && needed > 0) || (st.ended && entries.length > 0);
     if (!ready) { holes.push({ hole: h, status: 'waiting' }); continue; }
     if (entries.some((x) => x.sc.status === 'disputed')) { holes.push({ hole: h, status: 'disputed' }); continue; }
     const val = (x) => (cfg.net ? x.sc.s - (strokesByHole(x.p.hcp, r.holes, r.si)[h] || 0) : x.sc.s);
@@ -164,7 +169,7 @@ export function pot(st) {
   const total = cfg.entry * board.length;
   const split = cfg.split || [60, 30, 10];
   const money = Object.fromEntries(Object.keys(st.seats).map((s) => [s, 0]));
-  const entrants = board.filter((x) => x.thru > 0);
+  const entrants = board.filter((x) => x.thru > 0 && !x.wd); // a withdrawn player still paid in, but can't place
   for (const x of board) money[x.seat] -= cfg.entry;
   let i = 0;
   while (i < entrants.length && i < split.length) {
@@ -176,17 +181,56 @@ export function pot(st) {
   return { total, split, money };
 }
 
+/**
+ * Nassau (stroke play): three bets, the front 9, the back 9 and the overall 18.
+ * Lowest total (net if chosen) wins each bet and collects `per` from every other player in it. A tie is a push (no money).
+ * A bet is decided once everyone in it has scored all of its holes (or the game ended). 9-hole games have one bet: the overall.
+ * A withdrawn player is only in the bets they finished.
+ */
+export function nassau(st) {
+  const r = st.rules;
+  const cfg = r.nassau || {};
+  if (!cfg.on) return null;
+  const segs = r.holes === 18 ? [['Front 9', 1, 9], ['Back 9', 10, 18], ['Overall', 1, 18]] : [['Overall', 1, r.holes]];
+  const players = Object.values(st.seats).filter((p) => !p.late);
+  const money = Object.fromEntries(Object.keys(st.seats).map((s) => [s, 0]));
+  const per = cfg.per || 0;
+  const bets = segs.map(([name, a, b]) => {
+    const holes = range(b - a + 1).map((i) => a - 1 + i);
+    const done = (p) => holes.every((h) => st.scores[p.seat]?.[h]);
+    const field = players.filter((p) => !p.wd || done(p));
+    if (!field.length) return { name, status: 'waiting' };
+    const all = field.every(done);
+    if (!all && !st.ended) {
+      const live = field.map((p) => ({ p, thru: holes.filter((h) => st.scores[p.seat]?.[h]).length }));
+      return { name, status: 'live', thru: Math.min(...live.map((x) => x.thru)), of: holes.length };
+    }
+    const scored = field.filter(done);
+    if (holes.some((h) => scored.some((p) => st.scores[p.seat][h].status === 'disputed'))) return { name, status: 'disputed' };
+    const total = (p) => holes.reduce((t, h) => t + st.scores[p.seat][h].s - (cfg.net ? strokesByHole(p.hcp, r.holes, r.si)[h] || 0 : 0), 0);
+    if (scored.length < 2) return { name, status: 'void' };
+    const low = Math.min(...scored.map(total));
+    const best = scored.filter((p) => total(p) === low);
+    if (best.length > 1) return { name, status: 'push', score: low, names: best.map((p) => p.name) };
+    const w = best[0];
+    money[w.seat] += per * (scored.length - 1);
+    for (const p of scored) if (p !== w) money[p.seat] -= per;
+    return { name, status: 'won', seat: w.seat, winner: w.name, score: low };
+  });
+  return { bets, money, per, net: !!cfg.net };
+}
+
 /** Is the money final? Locked: the game ended and every card is signed. Friendly: the game ended. */
 export function moneyStatus(st) {
   if (!st.ended) return 'live';
-  if (st.rules.mode === 'locked' && Object.values(st.final).some((f) => !f)) return 'unsigned';
+  if (st.rules.mode === 'locked' && Object.entries(st.final).some(([seat, f]) => !f && !st.seats[seat]?.wd)) return 'unsigned';
   const disputed = Object.values(st.scores).some((row) => Object.values(row).some((x) => x.status === 'disputed'));
   return disputed ? 'disputed' : 'final';
 }
 
 /** Adds up every game's money per player and works out the fewest payments to settle. Cents are rounded. */
 export function settleUp(st) {
-  const parts = [skins(st), junk(st), pot(st)].filter(Boolean);
+  const parts = [skins(st), junk(st), pot(st), nassau(st)].filter(Boolean);
   const net = Object.fromEntries(Object.keys(st.seats).map((s) => [s, 0]));
   for (const part of parts) for (const [s, v] of Object.entries(part.money)) net[s] += v;
   for (const s of Object.keys(net)) net[s] = Math.round(net[s] * 100) / 100;
