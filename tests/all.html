@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Golf Caddie: all checks</title>
+<style>
+body{font:15px -apple-system,system-ui,sans-serif;margin:16px;background:#fff;color:#111}
+#summary{font-size:22px;font-weight:700;padding:12px;border-radius:8px;margin-bottom:12px;background:#eee}
+.ok{background:#d9f5dd!important}.bad{background:#fbdada!important}
+li{margin:4px 0} li.fail{color:#b00;font-weight:600} pre{white-space:pre-wrap;font-size:12px}
+iframe{display:none}
+</style></head><body>
+<!-- One page that runs every self-check (caddie, games, Raintree) and shows one total.
+     Claude reads window.__all when it's done. -->
+<div id="summary">Running all checks…</div>
+<ul id="out"></ul>
+<script>
+const suites = [
+  { name: 'Caddie', page: 'index.html' },
+  { name: 'Games', page: 'games.html' },
+  { name: 'Raintree', page: 'raintree.html' },
+];
+const out = document.getElementById('out');
+const s = document.getElementById('summary');
+const started = Date.now();
+const frames = suites.map((t) => {
+  const f = document.createElement('iframe');
+  f.src = t.page;
+  document.body.appendChild(f);
+  return f;
+});
+const timer = setInterval(() => {
+  const res = frames.map((f) => { try { return f.contentWindow.__results; } catch { return undefined; } });
+  const timedOut = Date.now() - started > 60000;
+  if (!res.every(Boolean) && !timedOut) return;
+  clearInterval(timer);
+  let pass = 0, fail = 0; const failures = [];
+  out.innerHTML = suites.map((t, i) => {
+    const r = res[i];
+    if (!r) { fail++; failures.push({ suite: t.name, name: 'did not finish in 60 s' }); return `<li class="fail">✗ ${t.name}: did not finish</li>`; }
+    pass += r.pass; fail += r.fail;
+    r.failures.forEach((x) => failures.push({ suite: t.name, name: x.name, detail: x.detail }));
+    return `<li class="${r.fail ? 'fail' : ''}">${r.fail ? '✗' : '✓'} ${t.name}: ${r.pass} passed${r.fail ? `, ${r.fail} failed` : ''}</li>` +
+      r.failures.map((x) => `<li class="fail">↳ ${x.name}<pre>${String(x.detail || '').replace(/</g, '&lt;')}</pre></li>`).join('');
+  }).join('');
+  s.textContent = fail ? `${fail} FAILED, ${pass} passed (of ${pass + fail})` : `All ${pass} checks passed`;
+  s.className = fail ? 'bad' : 'ok';
+  window.__all = { pass, fail, failures, seconds: Math.round((Date.now() - started) / 100) / 10 };
+}, 200);
+</script>
+</body></html>
