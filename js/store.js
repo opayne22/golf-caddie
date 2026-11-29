@@ -83,6 +83,12 @@ export const store = {
   round() { return read('round', null); },
   saveRound(r) { if (r) write('round', r); else remove('round'); },
 
+  // Your scorecard in progress (one at a time) and finished rounds (newest first, up to 200).
+  card() { return read('card', null); },
+  saveCard(c) { if (c) return write('card', c); remove('card'); return true; },
+  history() { const h = read('rounds', []); return Array.isArray(h) ? h : []; },
+  saveHistory(list) { return write('rounds', list.slice(0, 200)); },
+
   resetAll() {
     try {
       Object.keys(localStorage).filter((k) => k.startsWith(P)).forEach((k) => localStorage.removeItem(k));

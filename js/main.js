@@ -16,6 +16,11 @@ import { greenMapSvg, tapToSpot } from './greenmap.js';
 import { createStepDetector, stepsToFeet, strideFromCalibration, startMotion } from './putt.js';
 import { bearing } from './geo.js';
 import * as VG from './views-green.js';
+import * as SC from './scorecard.js';
+import * as VS from './views-score.js';
+import { connectPlan, can, currentPlan, setPreview } from './plan.js';
+
+connectPlan(store);
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -41,6 +46,9 @@ const S = {
   putt: { ball: null, src: null, walked: null, place: 'pin' },
   walk: { phase: 'ready', steps: 0, startPos: null, error: null, calibrating: false, calibFt: 30, result: null, gpsFt: null, stop: null },
   greenView: null,
+  card: store.card(),       // your scorecard in progress (or null)
+  entry: {},                // this hole's score before you press Save
+  finish: null,             // round summary data while the finish sheet is open
 };
 
 const teeOf = (hole) => hole?.tees?.[S.settings.tee] || hole?.tee || null;
@@ -159,6 +167,7 @@ async function loadDemo(holeIdx = 0, announce = false) {
 }
 
 function resetHoleView() {
+  S.entry = {};
   S.mode = 'approach';
   S.putt = { ball: null, src: null, walked: null, place: 'pin' };
 }
@@ -203,6 +212,90 @@ function onGps(g) {
   render();
 }
 
+// ---------- Your scorecard ----------
+
+const holeN = () => S.holeIdx + 1;
+const parOf = (n) => (S.card && S.card.courseId === S.course?.id ? S.card.pars[n - 1] : null) ?? S.course?.holes[n - 1]?.par ?? 4;
+const todayIso = () => SC.isoDay(new Date());
+
+function scoreBoxHtml() {
+  if (!S.course) return '';
+  const card = S.card && S.card.courseId === S.course.id ? S.card : null;
+  return VS.scoreBox({ card, n: holeN(), par: parOf(holeN()), entry: S.entry, link: Games.linkedGame(S.course.holes.length) });
+}
+
+/** The card for the course you're on today. An older unfinished card is kept in Rounds (marked unfinished). */
+function ensureCard() {
+  const c = S.card;
+  if (c && c.courseId === S.course.id && c.date === todayIso()) return c;
+  if (c && Object.keys(c.holes).length) store.saveHistory([{ ...c, finished: false }, ...store.history()]);
+  const ts = (S.course.teeSets || []).find((t) => t.name === S.settings.tee);
+  const card = SC.newRound({
+    courseId: S.course.id, courseName: S.course.name, tee: ts ? ts.name : null,
+    pars: S.course.holes.map((h) => h.par), si: S.course.holes.every((h) => h.si) ? S.course.holes.map((h) => h.si) : null,
+    rating: ts?.rating ?? null, slope: ts?.slope ?? null,
+  });
+  card.demo = !!S.demo;
+  S.card = card;
+  return card;
+}
+
+function draftScore() {
+  const n = holeN(), par = parOf(n);
+  const saved = S.card && S.card.courseId === S.course.id ? S.card.holes[n] : null;
+  return {
+    s: S.entry.s ?? saved?.s ?? par,
+    putts: S.entry.putts !== undefined ? S.entry.putts : saved?.putts ?? null,
+    fw: S.entry.fw !== undefined ? S.entry.fw : saved?.fw ?? null,
+    pen: S.entry.pen ?? saved?.pen ?? 0,
+  };
+}
+
+function saveScore() {
+  const n = holeN();
+  const d = draftScore();
+  const before = S.card && S.card.courseId === S.course.id ? S.card.holes[n] : null;
+  const card = ensureCard();
+  try { S.card = SC.setHole(card, n, d); } catch (e) { return toast(e.message); }
+  if (!store.saveCard(S.card)) toast('Phone storage is full, so this card may not be saved.');
+  const changed = !before || before.s !== d.s;
+  if (changed) {
+    const sent = Games.sendMyScore(n, d.s, S.course.holes.length);
+    if (sent) toast(sent);
+  }
+  S.entry = {};
+  if (n < S.card.holesCount) gotoHole(S.holeIdx + 1);
+  else openFinish();
+}
+
+function openFinish() {
+  if (!S.card || !Object.keys(S.card.holes).length) return toast('Score at least one hole first.');
+  const real = store.history().filter((r) => !r.demo);
+  const before = SC.handicapIndex(real).index;
+  const done = { ...S.card, finished: true };
+  const diff = S.card.demo ? null : SC.differential(done, before);
+  const after = S.card.demo ? before : SC.handicapIndex([done, ...real]).index;
+  S.finish = { card: S.card, diff, before, after, demo: !!S.card.demo };
+  if (S.sheet) { S.sheet = 'finish'; renderSheet(); } else openSheet('finish');
+}
+
+function finishRound() {
+  const done = { ...S.card, finished: true, finishedAt: Date.now() };
+  store.saveHistory([done, ...store.history().filter((r) => r.id !== done.id)]);
+  S.card = null; S.finish = null; S.entry = {};
+  store.saveCard(null);
+  closeSheet();
+  toast(done.demo ? 'Demo round finished (not counted in stats).' : 'Round saved. Here are your stats.');
+  setView('stats');
+}
+
+/** A score you entered on the Games tab for yourself also lands on your card (if you're keeping one today). */
+function onMyGameScore(h, s) {
+  const c = S.card;
+  if (!c || c.date !== todayIso() || h > c.holesCount || c.holes[h]?.s === s) return;
+  try { S.card = SC.setHole(c, h, { ...(c.holes[h] || {}), s }); store.saveCard(S.card); } catch { /* ignore */ }
+}
+
 // ---------- Rendering ----------
 
 let lastHtml = '';
@@ -224,21 +317,29 @@ function render() {
       }
       const base = { hole, idx: S.holeIdx, count: S.course.holes.length, pos, tee: S.settings.tee, mode: hole.green ? S.mode : null };
       if (!hole.green) html = V.playUnmapped(base);
-      else if (S.mode === 'green') html = renderGreen(hole, pos, base);
+      else if (S.mode === 'green') html = can('greenRead') ? renderGreen(hole, pos, base) : V.holeHeader(base) + VS.upsell('greenRead', 'Slope maps for every green, the putt’s break and where to aim, and walk-your-putt distances.');
       else if (!pos.pt) html = V.playNoPosition(base);
       else {
+        const locked = !can('playsLike') && !S.settings.tournament; // free plan: distance only, with a Pro note
         const m = holeModel({
           hole, player: pos.pt, pin: currentPin(), accM: pos.accM,
           weather: S.weather.data, dzFt: S.elev.status === 'ok' ? S.elev.dzFt : null,
-          bag: S.bag, settings: S.settings,
+          bag: S.bag, settings: locked ? { ...S.settings, tournament: true } : S.settings,
         });
+        if (locked) m.proLocked = true;
         html = V.playHole({
           ...base, m, weatherState: S.weather, elevState: S.elev, whyOpen: S.whyOpen,
           green: greenSvg(hole.green, pos.pt, currentPin()),
         });
         scheduleElevation();
       }
+      html += scoreBoxHtml();
     }
+  } else if (S.view === 'stats') {
+    const real = store.history().filter((r) => !r.demo);
+    html = VS.statsView({ st: SC.stats(real), hcp: SC.handicapIndex(real), history: store.history(), pro: can('proStats'), card: S.card && S.card.courseId !== S.course?.id ? S.card : null });
+  } else if (S.view === 'plans') {
+    html = VS.plansView({ plan: currentPlan(), preview: store.settings().previewPlan });
   } else if (S.view === 'bag') {
     title = S.course ? S.course.name : '';
     const teeSets = S.course?.teeSets || S.home?.club?.courses?.[0]?.teeSets || null;
@@ -270,7 +371,8 @@ function render() {
     }
   }
   $('#topbar').innerHTML = V.topbar({ title, tournament: S.settings.tournament, showToggle: S.view === 'play' && !!S.course, switchable: S.view === 'play' && !!S.course });
-  document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-current', t.dataset.view === S.view ? 'page' : 'false'));
+  const tabOf = S.view === 'plans' ? 'stats' : S.view;
+  document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-current', t.dataset.view === tabOf ? 'page' : 'false'));
 }
 
 // ---------- Green & putt ----------
@@ -311,6 +413,8 @@ function renderSheet() {
   const root = $('#sheet-root');
   if (S.sheet === 'walk') root.innerHTML = VG.walkSheet({ ...S.walk, strideFt: S.settings.strideFt });
   else if (S.sheet === 'courses') root.innerHTML = VG.courseSheet({ home: S.home, tee: S.settings.tee, currentId: S.course?.id, recent: store.recent() });
+  else if (S.sheet === 'card' && S.card) root.innerHTML = VS.cardSheet({ card: S.card, curN: S.course?.id === S.card.courseId ? S.holeIdx + 1 : null });
+  else if (S.sheet === 'finish' && S.finish) root.innerHTML = VS.finishSheet(S.finish);
 }
 
 function stopWalk() {
@@ -388,7 +492,7 @@ function openSheet(kind) {
   const root = $('#sheet-root');
   const hole = currentHole();
   if (kind === 'holes') root.innerHTML = V.holePicker({ holes: S.course.holes, idx: S.holeIdx, tee: S.settings.tee });
-  else if (kind === 'walk' || kind === 'courses') { S.sheet = kind; renderSheet(); }
+  else if (['walk', 'courses', 'card', 'finish'].includes(kind)) { S.sheet = kind; renderSheet(); }
   else root.innerHTML = V.mapSheet({ hole, setup: kind === 'map-setup', demo: S.demo });
   root.classList.add('open');
   document.body.classList.add('no-scroll');
@@ -543,6 +647,27 @@ document.addEventListener('click', (e) => {
     case 'break-pct': S.settings = store.saveSettings({ breakPct: Math.min(150, Math.max(30, S.settings.breakPct + Number(el.dataset.d))) }); return render();
     case 'stimp': S.settings = store.saveSettings({ stimp: Math.min(15, Math.max(6, S.settings.stimp + Number(el.dataset.d))) }); return render();
     case 'go-bag': return setView('bag');
+    case 'go-plans': if (S.sheet) closeSheet(); return setView('plans');
+    case 'go-stats': return setView('stats');
+    case 'go-play': return setView('play');
+    case 'plan-preview': setPreview(el.dataset.v || null); toast(el.dataset.v ? `Showing the app as ${el.dataset.v === 'pro' ? 'Pro' : 'Free'}.` : 'Back to normal.'); return render();
+    case 'sc-step': { const d = draftScore(); const v = Math.min(15, Math.max(1, d.s + Number(el.dataset.d))); S.entry.s = v; if (d.putts != null && d.putts > v) S.entry.putts = v; if (d.pen > v - 1) S.entry.pen = Math.max(0, v - 1); return render(); }
+    case 'sc-putts': { const v = Number(el.dataset.v); S.entry.putts = draftScore().putts === v ? null : v; return render(); }
+    case 'sc-fw': S.entry.fw = draftScore().fw === el.dataset.v ? null : el.dataset.v; return render();
+    case 'sc-pen': { const d = draftScore(); S.entry.pen = Math.min(Math.max(0, d.s - 1), Math.max(0, d.pen + Number(el.dataset.d))); return render(); }
+    case 'sc-save': return saveScore();
+    case 'sc-open': if (!S.card) return; if (S.sheet) { S.sheet = 'card'; return renderSheet(); } return openSheet('card');
+    case 'sc-goto': { const n = Number(el.dataset.n); closeSheet(); if (S.card && S.course?.id !== S.card.courseId) return toast('That card is for another course.'); setView('play'); return gotoHole(n - 1); }
+    case 'sc-finish': return openFinish();
+    case 'sc-finish-ok': return finishRound();
+    case 'sc-discard':
+      if (!confirm('Delete this scorecard? This can’t be undone.')) return;
+      S.card = null; S.entry = {}; store.saveCard(null); closeSheet(); return toast('Card deleted.');
+    case 'st-del': {
+      const r = store.history().find((x) => x.id === el.dataset.id);
+      if (r && confirm(`Delete your round at ${r.courseName}? It comes out of your stats and handicap.`)) { store.saveHistory(store.history().filter((x) => x.id !== r.id)); render(); }
+      return;
+    }
     case 'demo': return loadDemo(0, true);
     case 'prev': return gotoHole(S.holeIdx - 1);
     case 'next': return gotoHole(S.holeIdx + 1);
@@ -629,6 +754,14 @@ document.addEventListener('change', (e) => {
   if (act?.startsWith('g-') && Games.gamesChange(el)) return;
   if (act === 'club-on') { updateClub(el.dataset.id, (c) => ({ ...c, on: el.checked })); render(); }
   if (act === 'tournament') { S.settings = store.saveSettings({ tournament: el.checked }); render(); }
+  if ((act === 'sc-rating' || act === 'sc-slope') && S.card) {
+    const v = el.value.trim() === '' ? null : Number(el.value);
+    const ok = act === 'sc-rating' ? SC.validRating(v) : SC.validSlope(v);
+    if (v != null && !ok) toast(act === 'sc-rating' ? 'Course rating is usually between 60 and 78.' : 'Slope is between 55 and 155.');
+    S.card = { ...S.card, [act === 'sc-rating' ? 'rating' : 'slope']: ok ? v : null };
+    store.saveCard(S.card);
+    openFinish();
+  }
   if (act === 'club-carry') {
     const v = parseInt(el.value, 10);
     if (Number.isNaN(v)) { el.value = S.bag.find((c) => c.id === el.dataset.id).carry; return; }
@@ -702,7 +835,7 @@ function boot() {
 
   setInterval(() => { if (S.course && S.view === 'play') refreshWeather(); }, 10 * 60 * 1000);
   // Games tab: separate from Play. It only borrows pars from courses saved on this phone.
-  Games.initGames({ rerender: render, toast, savedCourses }).then((code) => {
+  Games.initGames({ rerender: render, toast, savedCourses, onMyScore: onMyGameScore }).then((code) => {
     if (code) { S.view = 'games'; Games.joinByCode(code); }
     render();
   });

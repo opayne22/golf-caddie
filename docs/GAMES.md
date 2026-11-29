@@ -28,12 +28,13 @@ ScoreLynx is now **ScoreLynxPro**, a free iPhone app (v1.4.4, updated Nov 2026).
 | Groups with passwords | ↔️ Different | No accounts or groups. The game code *is* the password: 80 random bits, practically unguessable |
 | Scorecards per foursome ("Scorer") | ✅ | "Cards." One phone per card can score everyone; players with their own phone enter their own |
 | Score entry with auto-advance to the next hole | ✅ | Big − / + steppers, defaults to par, moves to the next hole after saving |
-| Live leaderboard | ✅ | Updates within about a second on every phone |
+| Live leaderboard | ✅ **Rebuilt** | **Live** tab: every player in one grid (holes across, Out/In/Tot, birdie circles, bogey squares, stroke dots), new scores flash. About 0.4 s phone to phone in testing |
+| Player leaves mid-round | ✅ **New** | Withdraw (player or organizer): shows WD, drops out of positions and payouts, skins and Nassau carry on |
 | Position change arrows (green up / red down) | ✅ | Compared with the last time you looked at the board |
 | Stroke play, net | ✅ | Gross or net (handicaps) |
 | Stableford | ✅ | Gross or net points |
 | Team games | ✅ partly | Team best ball leaderboard. Scramble and foursomes/fourball formats not built |
-| Match play / Nassau | ❌ Skipped | Head-to-head bets need presses and their own rules; next on the list |
+| Nassau | ✅ **New** | Stroke-play Nassau: front 9, back 9 and overall, gross or net; ties push. Match play with presses is still to do |
 | Yellow Ball, Take40, Take10 | ❌ Skipped | Niche team formats; easy to add later on the same engine |
 | Skins, with carryovers | ✅ | Gross or net, $ per skin, ties carry |
 | Junk (greenie, sandy, poley…) with $ per junk | ✅ | Greenie, sandy, birdie, poley, chip-in |

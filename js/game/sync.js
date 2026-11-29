@@ -104,6 +104,45 @@ export class MemoryRelay {
   }
 }
 
+/**
+ * Test-only relay that shares games between browser tabs on one computer (BroadcastChannel + localStorage).
+ * Turn it on with ?relay=local. setOffline(true) cuts this tab off, like losing signal.
+ */
+export class LocalRelay {
+  constructor(ns = 'gc-local-relay') {
+    this.ns = ns; this.offline = false; this.subs = new Set();
+    try { this.bc = new BroadcastChannel(ns); this.bc.onmessage = (e) => this.deliver(e.data); } catch { this.bc = null; }
+  }
+  key(g) { return `${this.ns}.${g}`; }
+  all(g) { try { return JSON.parse(localStorage.getItem(this.key(g)) || '[]'); } catch { return []; } }
+  deliver(m) { if (this.offline) return; for (const s of this.subs) if (s.gameId === m.gameId) s.onEvent(unwrap(m)); }
+  async publish(gameId, ev) {
+    if (this.offline) throw new Error('offline');
+    const list = this.all(gameId);
+    const last = list.at(-1)?.time || 0;
+    const m = { gameId, id: `L${list.length + 1}${Math.random().toString(36).slice(2, 6)}`, time: Math.max(last, Math.floor(Date.now() / 1000)), message: JSON.stringify(ev) };
+    list.push(m);
+    localStorage.setItem(this.key(gameId), JSON.stringify(list));
+    this.bc?.postMessage(m);
+    queueMicrotask(() => this.deliver(m));
+    return { rt: m.time, rid: m.id };
+  }
+  async poll(gameId) { if (this.offline) throw new Error('offline'); return this.all(gameId).map(unwrap); }
+  subscribe(gameId, { onEvent, onStatus }) {
+    const sub = { gameId, onEvent, onStatus };
+    this.subs.add(sub);
+    queueMicrotask(() => { if (this.offline) return onStatus('reconnecting'); onStatus('live'); for (const m of this.all(gameId)) onEvent(unwrap(m)); });
+    return () => this.subs.delete(sub);
+  }
+  setOffline(on) {
+    this.offline = !!on;
+    for (const s of this.subs) {
+      if (on) s.onStatus('reconnecting');
+      else { s.onStatus('live'); for (const m of this.all(s.gameId)) s.onEvent(unwrap(m)); }
+    }
+  }
+}
+
 // ---------- Saving games on this phone ----------
 
 export function gameStorage(prefix = 'gc.') {
@@ -243,7 +282,8 @@ export class GameSession {
           return;
         }
       }
-      if (this.status === 'offline') this.status = 'live';
+      // Everything is sent: back to "Live" (fixes a label stuck on "Sending 0…" right after creating a game).
+      if (this.status === 'offline' || this.status === 'sending') this.status = 'live';
       this.onChange(this);
     } finally {
       this.flushing = false;

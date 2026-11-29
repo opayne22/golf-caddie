@@ -129,7 +129,9 @@ export function playHole({ hole, idx, count, pos, m, weatherState, elevState, wh
       <section class="card hero">
         <div class="eyebrow">${m.pinSet ? 'To the pin' : 'To the middle'}</div>
         <div class="big" aria-live="polite">${m.raw}<span class="unit">yds</span></div>
-        <div class="badge-legal">${icon.trophy} Distance only. Wind, slope and clubs are hidden (Rule 4.3)</div>
+        ${m.proLocked
+          ? `<div class="badge-legal pro-badge-line"><span class="pro-tag">PRO</span> Plays-like yards, wind, slope and your club pick are in Caddie Pro. <button class="link" data-act="go-plans">See Pro</button></div>`
+          : `<div class="badge-legal">${icon.trophy} Distance only. Wind, slope and clubs are hidden (Rule 4.3)</div>`}
       </section>
       ${fcb(m)}
       ${greenCard(green, m)}`;

@@ -14,6 +14,8 @@ A phone app that works like a pocket caddie. On every hole it shows:
 
 **New: Raintree home club.** North and South are built in, with real scorecards, a slope map and putt read for every green, and walk-your-putt in feet. See [docs/RAINTREE.md](docs/RAINTREE.md).
 
+**New: scorecard, Stats, handicap and Caddie Pro (branch `pro-features`, not live yet).** Keep score under the yardages, see your stats and a handicap estimate, and play money games like Nassau. Live games now show everyone in one ScoreLynx-style grid. Free vs Pro and the plan to sell it: [docs/PRO.md](docs/PRO.md).
+
 **New: Games tab.** Create or join a game with your group and see live scores, skins, junk and who owes who, with a 🔒 Locked mode for cash games and tournaments. Full guide, feature comparison and anti-cheat details: [docs/GAMES.md](docs/GAMES.md).
 
 It's a web app built for iPhone. You open it in Safari, tap **Share › Add to Home Screen**, and it opens full screen like a normal app. It costs nothing to run.

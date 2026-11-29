@@ -351,6 +351,7 @@ await safe('sync', async () => {
   sa.connect();
   await settle();
   await sa.flush();
+  eq('after creating a game, the label says Live once everything is sent (not "Sending 0…")', [sa.status, sa.pending], ['live', 0]);
   const sb = new GameSession({ gameId: sa.gameId, identity: B, relay: relayB, storage: memoryStorage() });
   sb.connect();
   await settle();

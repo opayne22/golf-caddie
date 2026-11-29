@@ -5,6 +5,7 @@ Owen's free iPhone web app: yards, wind, plays-like, club pick, Raintree green r
 ## Where things are
 - `index.html` + `js/` (main.js is the screen, `geo` `caddie` `round` `course` are the math, `greenread` `putt` `club` are Raintree, `js/game/` is Games)
 - `data/raintree.json` Raintree North/South (made by `tools/build_raintree.py`; don't hand-edit)
+- `js/scorecard.js` your scorecard, stats and handicap math · `js/plan.js` Free vs Pro (paywall off for now) · `js/views-score.js` their screens
 - `tests/` self-checks. `docs/RAINTREE.md`, `docs/GAMES.md` guides. `README.md` is the full guide for Owen.
 - Vault note: `~/Documents/Owen OS/Owen OS/Businesses/Golf Watch/Golf Caddie App.md`
 
@@ -15,7 +16,7 @@ Owen's free iPhone web app: yards, wind, plays-like, club pick, Raintree green r
 
 ## Test before saying done (must pass, show the numbers)
 1. Start the local server: `preview_start` with name `golf-caddie` (or `python3 -m http.server 8000` in the background).
-2. Open http://localhost:8000/tests/all.html, wait for the green bar, and read `window.__all` → `{pass, fail, failures}`. All three suites (caddie, games, Raintree) must pass; today that's 296.
+2. Open http://localhost:8000/tests/all.html, wait for the green bar, and read `window.__all` → `{pass, fail, failures}`. All four suites (caddie, games, Raintree, stats & plans) must pass; today that's 365. For screens, also run `tools/browser-tests/` (29 + 29 checks, see its README).
 3. For anything on screen: screenshots at 375 and 430 px wide (phone) and desktop, light and dark.
 4. Add a check to the right `tests/*.js` file for every bug you fix.
 - Node is **not** installed on this Mac; don't try `node` or `npm`.

@@ -2,7 +2,9 @@
 // Stands on its own: it only borrows pars from courses saved on this phone (if you pick one).
 
 import { loadIdentity, prettyCode, cleanCode } from './crypto.js';
-import { GameSession, NtfyRelay, gameStorage } from './sync.js';
+import { GameSession, NtfyRelay, LocalRelay, gameStorage } from './sync.js';
+import { can, FREE_PLAYER_LIMIT } from '../plan.js';
+import { proTag } from '../views-score.js';
 import { checkRules, scorableSeats, cardString, JUNK, whoName } from './engine.js';
 import * as F from './formats.js';
 import { esc, icon, spinner } from '../views.js';
@@ -16,14 +18,17 @@ const timeOf = (sec) => (sec ? new Date(sec * 1000).toLocaleTimeString([], { hou
 // Testing aid: ?profile=b makes this browser act as a separate phone (own key and own saved games).
 const profile = (() => { try { return new URLSearchParams(location.search).get('profile') || ''; } catch { return ''; } })();
 const prefix = `gc.${profile ? profile + '.' : ''}`;
+// Testing aid: ?relay=local shares games between tabs on this computer instead of the public relay.
+const useLocal = (() => { try { return new URLSearchParams(location.search).get('relay') === 'local'; } catch { return false; } })();
 
 const G = {
-  screen: 'home', identity: null, storage: gameStorage(prefix), relay: new NtfyRelay(),
+  screen: 'home', identity: null, storage: gameStorage(prefix), relay: useLocal ? new LocalRelay() : new NtfyRelay(),
   session: null, tab: 'score', hole: 1, entry: {}, junkSel: {}, reason: '', needReason: false,
+  seenCells: null, freshUntil: {}, lastCount: 0, lastUpdate: 0, view: 'gross',
   draft: null, errors: [], joinCode: '', joinState: 'idle', joinTimer: null, cardView: null,
   seenPos: {}, busy: false,
 };
-let ctx = { rerender: () => {}, toast: () => {}, savedCourses: () => [] };
+let ctx = { rerender: () => {}, toast: () => {}, savedCourses: () => [], onMyScore: () => {} };
 
 export async function initGames(c) {
   ctx = c;
@@ -33,9 +38,14 @@ export async function initGames(c) {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && G.session) { G.session.connect(); G.session.resync(); }
   });
+  // The Live board's "updated 2 min ago" ticks over on its own.
+  setInterval(() => { if (G.screen === 'game' && G.tab === 'live') ctx.rerender(); }, 15000);
   // A shared link opens straight into joining: …/#join=ABCD-EFGH-…
   const m = location.hash.match(/join=([A-Za-z0-9-]+)/);
   if (m) { history.replaceState(null, '', location.pathname + location.search); return cleanCode(m[1]); }
+  // Reconnect to the game you're playing today, so scores from the Play tab can go to it.
+  const last = G.storage.list()[0];
+  if (last && last.seat && Date.now() - last.at < 12 * 3600 * 1000) { openSession(last.id); G.screen = 'home'; }
   return null;
 }
 
@@ -53,13 +63,20 @@ function openSession(gameId) {
   let s = null;
   s = new GameSession({
     gameId, identity: G.identity, relay: G.relay, storage: G.storage,
-    onChange: (me) => { if (G.session === me) { if (me.state?.rules) remember(me); ctx.rerender(); } },
+    onChange: (me) => {
+      if (G.session !== me) return;
+      const n = me.events?.size || 0;
+      if (n !== G.lastCount) { G.lastCount = n; G.lastUpdate = Date.now(); }
+      if (me.state?.rules) remember(me);
+      ctx.rerender();
+    },
   });
   G.session = s;
   s.recompute();
   s.connect();
   s.flush();
-  G.tab = s.mySeat || s.isOrganizer ? 'score' : 'board';
+  G.tab = s.mySeat || s.isOrganizer ? 'score' : 'live';
+  G.seenCells = null; G.freshUntil = {};
   G.hole = firstOpenHole(s);
   G.entry = {}; G.junkSel = {}; G.reason = ''; G.needReason = false;
   return s;
@@ -101,6 +118,7 @@ function homeView() {
     <section class="page">
       <h1>Games</h1>
       <p class="lead">Keep score with your group, live on everyone’s phone: leaderboard, skins, side bets and who owes who.</p>
+      ${G.session?.state?.rules && !G.session.state.ended ? `<button class="card live-banner" data-act="g-open" data-id="${esc(G.session.gameId)}"><span class="dot dot-ok"></span><span><b>${esc(G.session.state.rules.name)}</b><small>Live now · tap to open</small></span>${icon.chevR}</button>` : ''}
       <button class="btn btn-primary btn-block" data-act="g-new">${icon.flag}<span>Start a game</span></button>
       <form class="search" data-act="g-join" style="margin-top:12px">
         <input name="code" placeholder="Game code" value="${esc(G.joinState === 'bad' ? G.joinCode : '')}" autocomplete="off" autocapitalize="characters" aria-label="Game code">
@@ -130,6 +148,7 @@ function newDraft() {
     mode: 'friendly', format: 'stroke', handicaps: false, playing: true,
     players: [{ name: me, hcp: '', card: 1, team: '' }, { name: '', hcp: '', card: 1, team: '' }],
     teams: false, skinsOn: false, skinsPer: 5, carry: true, skinsNet: false, junkOn: false, junkPer: 1, entry: 0, split: 'top3',
+    nassauOn: false, nassauPer: 5, nassauNet: false,
   };
 }
 
@@ -139,7 +158,8 @@ function createView() {
   const pars = d.pars.slice(0, d.holes);
   const seg = (name, val, opts) => `<div class="segmented" role="radiogroup">${opts.map(([v, l]) =>
     `<button type="button" role="radio" aria-checked="${val === v}" class="${val === v ? 'active' : ''}" data-act="g-set" data-k="${name}" data-v="${v}">${l}</button>`).join('')}</div>`;
-  const sw = (k, on, label, sub = '') => `<div class="setting gm-setting"><div><b>${label}</b>${sub ? `<p class="fine">${sub}</p>` : ''}</div>
+  const money = can('moneyGames');
+  const sw = (k, on, label, sub = '', pro = false) => `<div class="setting gm-setting"><div><b>${label}</b>${pro ? ` ${proTag}` : ''}${sub ? `<p class="fine">${sub}</p>` : ''}</div>
     <label class="switch" aria-label="${label}"><input type="checkbox" data-act="g-toggle" data-k="${k}" ${on ? 'checked' : ''}><span></span></label></div>`;
   const num = (k, v, label, step = 1) => `<label class="gm-num"><span>${label}</span><input type="number" inputmode="decimal" min="0" step="${step}" data-act="g-field" data-k="${k}" value="${esc(v)}"></label>`;
 
@@ -162,7 +182,7 @@ function createView() {
       </div>
 
       <h2>How strict?</h2>
-      ${seg('mode', d.mode, [['friendly', 'Friendly'], ['locked', '🔒 Locked']])}
+      ${seg('mode', d.mode, [['friendly', 'Friendly'], ['locked', `🔒 Locked${can('lockedGames') ? '' : ' · Pro'}`]])}
       <p class="fine gm-explain">${d.mode === 'locked'
         ? '<b>For cash games and tournaments.</b> Rules are sealed into the game code. Scoring starts when you press Start. Each person scores only their own card. A changed score needs a reason everyone can see; a clash is flagged instead of overwritten. Players sign their cards at the end, and money isn’t final until every card is signed.'
         : 'Relaxed: anyone in the game can enter or fix any score. Every change is still logged.'}</p>
@@ -194,9 +214,11 @@ function createView() {
         ${sw('skinsOn', d.skinsOn, 'Skins', 'Lowest score on a hole wins it outright.')}
         ${d.skinsOn ? `<div class="gm-row">${num('skinsPer', d.skinsPer, '$ per skin, from each player')}</div>
           ${sw('carry', d.carry, 'Ties carry over')}${d.handicaps ? sw('skinsNet', d.skinsNet, 'Net skins') : ''}` : ''}
-        ${sw('junkOn', d.junkOn, 'Junk', 'Greenies, sandies, birdies, poleys, chip-ins.')}
+        ${sw('nassauOn', d.nassauOn, 'Nassau', d.holes === 18 ? 'Three bets: front 9, back 9 and overall. Ties push.' : 'One bet on the 9 holes. Ties push.', !money)}
+        ${d.nassauOn ? `<div class="gm-row">${num('nassauPer', d.nassauPer, '$ per bet, from each player')}</div>${d.handicaps ? sw('nassauNet', d.nassauNet, 'Net Nassau') : ''}` : ''}
+        ${sw('junkOn', d.junkOn, 'Junk', 'Greenies, sandies, birdies, poleys, chip-ins.', !money)}
         ${d.junkOn ? `<div class="gm-row">${num('junkPer', d.junkPer, '$ per junk, from each player')}</div>` : ''}
-        <div class="gm-row">${num('entry', d.entry, 'Entry fee $ (0 = none)')}</div>
+        <div class="gm-row">${num('entry', d.entry, `Entry fee $ (0 = none)${money ? '' : ' · Pro'}`)}</div>
         ${Number(d.entry) > 0 ? seg('split', d.split, [['winner', 'Winner takes all'], ['top3', '60/30/10'], ['top3b', '50/30/20']]) : ''}
       </div>
       <p class="fine gm-explain">The app only keeps track of money. It never holds or sends any.</p>
@@ -223,6 +245,7 @@ function draftToRules(d) {
     format: d.format, handicaps: d.handicaps, players, organizerSeat: d.playing && players.length ? 'p1' : null,
     skins: { on: d.skinsOn, per: Number(d.skinsPer) || 0, carry: d.carry, net: d.handicaps && d.skinsNet },
     junk: { on: d.junkOn, per: Number(d.junkPer) || 0 },
+    nassau: { on: d.nassauOn, per: Number(d.nassauPer) || 0, net: d.handicaps && d.nassauNet },
     pot: { entry: Number(d.entry) || 0, split: SPLITS[d.split] },
   };
 }
@@ -241,10 +264,13 @@ function gameView() {
   }
   const r = st.rules;
   const mySeat = s.mySeat;
-  const tabs = [['score', mySeat || (s.isOrganizer && r.mode === 'friendly') ? 'Scores' : 'Join'], ['board', 'Board'], ['card', 'Cards'], ['more', 'Log']];
+  const hasMoney = r.skins?.on || r.junk?.on || r.nassau?.on || r.pot?.entry;
+  const tabs = [['score', mySeat || (s.isOrganizer && r.mode === 'friendly') ? 'Score' : 'Join'], ['live', 'Live'], ...(hasMoney ? [['money', 'Money']] : []), ['card', 'Cards'], ['more', 'Log']];
+  if (G.tab === 'board' || (G.tab === 'money' && !hasMoney)) G.tab = 'live';
   let body = '';
   if (G.tab === 'score') body = scoreTab(s);
-  else if (G.tab === 'board') body = boardTab(s);
+  else if (G.tab === 'live') body = liveTab(s);
+  else if (G.tab === 'money') body = moneyTab(s);
   else if (G.tab === 'card') body = cardTab(s);
   else body = moreTab(s);
   return {
@@ -283,9 +309,11 @@ function scoreTab(s) {
   if (!s.mySeat && !(s.isOrganizer && r.mode === 'friendly')) return seatPicker(s);
   if (st.ended) return '<div class="card center-msg"><span>The game is over. See Board for results.</span></div>';
   if (r.mode === 'locked' && !st.started) return '<div class="card center-msg"><span>Waiting for the organizer to start the game.</span></div>';
-  const seats = scorableSeats(st, me).filter((x) => !st.final[x]);
-  if (!seats.length) return '<div class="card center-msg"><span>Your card is signed and final. Nice round.</span></div>';
+  if (s.mySeat && st.seats[s.mySeat].wd && r.mode === 'locked') return '<div class="card center-msg"><span>You withdrew from this game. You can still watch on Live.</span></div>';
+  const seats = scorableSeats(st, me).filter((x) => !st.final[x] && !st.seats[x].wd);
+  if (!seats.length) return `<div class="card center-msg"><span>${s.mySeat && st.seats[s.mySeat].wd ? 'You withdrew from this game. Watch on Live.' : 'Your card is signed and final. Nice round.'}</span></div>`;
   const h = G.hole, par = r.pars[h - 1];
+  const wdNote = s.mySeat && st.seats[s.mySeat].wd ? '<div class="note">You withdrew, so you’re off the leaderboard. You can still keep score for the others.</div>' : '';
   const rows = seats.map((seat) => {
     const p = st.seats[seat];
     const cur = st.scores[seat]?.[h];
@@ -313,6 +341,7 @@ function scoreTab(s) {
   const anyChange = seats.some((seat) => { const c = st.scores[seat]?.[h]; return c && ((G.entry[seat] != null && G.entry[seat] !== c.s) || c.status === 'disputed'); });
   const locked = r.mode === 'locked';
   return `
+    ${wdNote}
     <div class="hole-head gm-hole">
       <button class="icon-btn" data-act="g-hole" data-d="-1" ${h === 1 ? 'disabled' : ''} aria-label="Previous hole">${icon.chevL}</button>
       <div class="hole-title"><span class="hole-num">Hole ${h}</span><span class="hole-sub">Par ${par}</span></div>
@@ -323,7 +352,8 @@ function scoreTab(s) {
       <input data-act="g-reason" value="${esc(G.reason)}" maxlength="120" placeholder="e.g. Missed a penalty stroke"></label>` : ''}
     ${anyChange && !locked ? '<p class="fine gm-explain">Changing a saved score. It’s logged for everyone to see.</p>' : ''}
     <button class="btn btn-primary btn-block" data-act="g-save">Save hole ${h}</button>
-    ${holeDots(s, seats)}`;
+    ${holeDots(s, seats)}
+    ${s.mySeat && !st.seats[s.mySeat].wd ? `<button class="link danger gm-wd" data-act="g-wd" data-seat="${s.mySeat}">I have to leave (withdraw)</button>` : ''}`;
 }
 
 /** A card-mate with their own phone enters their own score, unless you deliberately tap − or + for them. */
@@ -357,48 +387,102 @@ function seatPicker(s) {
       <p class="fine">${lateLocked ? 'The game has started, but you can still take your spot. Your card-mates may have entered your first holes already.' : 'Tap your name to keep score from this phone.'}</p>
       <div class="list">${open.map((p) => `
         <div class="course-row">
-          <button class="course-main" data-act="g-claim" data-seat="${p.seat}" ${p.key ? 'disabled' : ''}>
+          <button class="course-main" data-act="g-claim" data-seat="${p.seat}" ${p.key || p.wd ? 'disabled' : ''}>
             <span class="course-name">${esc(p.name)}</span>
-            <span class="course-meta">Card ${p.card}${p.hcp != null ? ` · hcp ${p.hcp}` : ''}${p.key ? ' · already on a phone' : ''}</span>
+            <span class="course-meta">Card ${p.card}${p.hcp != null ? ` · hcp ${p.hcp}` : ''}${p.wd ? ' · withdrew' : p.key ? ' · already on a phone' : ''}</span>
           </button>
         </div>`).join('')}</div>
-      <p class="fine">Not playing? Just look at Board: you’re watching live.</p>
+      <p class="fine">Not playing? Open <b>Live</b>: you’re watching in real time.</p>
     </div>`;
 }
 
-function boardTab(s) {
+/**
+ * Live: the ScoreLynx-style group scorecard. Every player in one grid (players down the side, holes across),
+ * sorted by position, updating the moment a score arrives on any phone.
+ */
+function liveTab(s) {
   const st = s.state, r = st.rules;
   const lb = F.leaderboard(st);
-  const score = (x) => (x.thru === 0 ? '–' : r.format === 'stableford' ? `${x.points} pts` : signed(r.handicaps ? x.netToPar : x.toPar));
+  const holes = Array.from({ length: r.holes }, (_, i) => i + 1);
+  const nines = r.holes === 18 ? [[1, 9, 'Out'], [10, 18, 'In']] : [[1, r.holes, null]];
+  const hcpOn = !!r.handicaps;
+  const mode = r.format === 'stableford' ? 'points' : hcpOn && G.view === 'net' ? 'net' : 'gross';
+  const now = Date.now();
+
+  // Which cells just changed (they flash for a few seconds). Nothing flashes the first time you open the board.
+  const cur = {};
+  for (const p of Object.values(st.seats)) for (const h of holes) { const sc = st.scores[p.seat]?.[h]; if (sc) cur[`${p.seat}|${h}`] = `${sc.s}${sc.status}`; }
+  if (G.seenCells) for (const [k, v] of Object.entries(cur)) if (G.seenCells[k] !== v) G.freshUntil[k] = now + 4000;
+  G.seenCells = cur;
+
+  const strokes = {};
+  if (hcpOn) for (const p of Object.values(st.seats)) strokes[p.seat] = F.strokesByHole(p.hcp, r.holes, r.si);
+  const mark = (s2, par) => (s2 - par <= -2 ? 'eagle' : s2 - par === -1 ? 'birdie' : s2 === par ? 'par' : s2 - par === 1 ? 'bogey' : 'double');
+  const toParOf = (x) => (mode === 'points' ? `${x.points}` : signed(mode === 'net' ? x.netToPar : x.toPar));
   const move = (x) => {
     const before = G.seenPos[x.seat];
     if (before == null || x.posNum == null) return '';
-    return before > x.posNum ? '<span class="gm-up">▲</span>' : before < x.posNum ? '<span class="gm-down">▼</span>' : '';
+    return before > x.posNum ? '<i class="mv up" aria-label="moved up">▲</i>' : before < x.posNum ? '<i class="mv down" aria-label="moved down">▼</i>' : '';
   };
-  const sk = F.skins(st), jk = F.junk(st), pt = F.pot(st), su = F.settleUp(st);
+  const nextHole = Math.min(r.holes, Math.max(0, ...lb.filter((x) => !x.wd).map((x) => x.thru)) + 1);
+  const sum = (seat, a, b) => {
+    let t = 0, n = 0;
+    for (let h = a; h <= b; h++) { const sc = st.scores[seat]?.[h]; if (sc) { t += sc.s; n++; } }
+    return n ? { t, full: n === b - a + 1 } : null;
+  };
+  const head = `
+    <tr class="lv-hole"><th class="sticky c1">Pos</th><th class="sticky c2">Player</th><th class="sticky c3">${mode === 'points' ? 'Pts' : mode === 'net' ? 'Net' : '±'}</th>
+      ${nines.map(([a, b, l]) => holes.slice(a - 1, b).map((h) => `<th class="${h === nextHole ? 'now' : ''}">${h}</th>`).join('') + (l ? `<th class="sub">${l}</th>` : '')).join('')}<th class="sub">Tot</th></tr>
+    <tr class="lv-par"><th class="sticky c1"></th><th class="sticky c2">Par</th><th class="sticky c3"></th>
+      ${nines.map(([a, b, l]) => holes.slice(a - 1, b).map((h) => `<th>${r.pars[h - 1]}</th>`).join('') + (l ? `<th class="sub">${r.pars.slice(a - 1, b).reduce((x, y) => x + y, 0)}</th>` : '')).join('')}<th class="sub">${r.pars.reduce((x, y) => x + y, 0)}</th></tr>`;
+  const body = lb.map((x) => {
+    const cells = nines.map(([a, b, l]) => holes.slice(a - 1, b).map((h) => {
+      const sc = st.scores[x.seat]?.[h];
+      const dot = hcpOn && strokes[x.seat]?.[h] > 0 ? `<i class="hs" title="${strokes[x.seat][h]} handicap stroke${strokes[x.seat][h] > 1 ? 's' : ''}">${'•'.repeat(Math.min(2, strokes[x.seat][h]))}</i>` : '';
+      if (!sc) return `<td class="${h === nextHole ? 'now' : ''} empty">${x.wd && h > x.thru ? '<small>–</small>' : ''}${dot}</td>`;
+      const fresh = (G.freshUntil[`${x.seat}|${h}`] || 0) > now;
+      return `<td class="${h === nextHole ? 'now' : ''} ${fresh ? 'fresh' : ''}"><span class="lv-s ${mark(sc.s, r.pars[h - 1])} ${sc.status === 'disputed' ? 'clash' : ''}" title="${sc.status === 'disputed' ? `Clash: also entered as ${sc.alt.s}` : sc.status !== 'ok' ? 'Changed after entry' : ''}">${sc.s}</span>${sc.status === 'disputed' ? '<sup>⚠</sup>' : sc.status !== 'ok' ? '<sup>✎</sup>' : ''}${dot}</td>`;
+    }).join('') + (l ? (() => { const t = sum(x.seat, a, b); return `<td class="sub ${t && !t.full ? 'part' : ''}">${t ? t.t : ''}</td>`; })() : '')).join('');
+    const tot = sum(x.seat, 1, r.holes);
+    const thru = x.wd ? 'WD' : x.thru === r.holes ? 'F' : x.thru ? `thru ${x.thru}` : 'not started';
+    return `<tr class="${x.seat === s.mySeat ? 'me' : ''} ${x.wd ? 'wd' : ''}">
+      <td class="sticky c1">${x.pos}${move(x)}</td>
+      <td class="sticky c2"><span class="lv-name">${esc(x.name)}</span><small>${thru}${x.final ? ' · ✓ signed' : ''}${!x.joined && !x.wd ? ' · no phone' : ''}</small></td>
+      <td class="sticky c3 ${x.thru && !x.wd ? (mode === 'points' ? '' : (mode === 'net' ? x.netToPar : x.toPar) < 0 ? 'under' : (mode === 'net' ? x.netToPar : x.toPar) > 0 ? 'over' : '') : ''}">${x.thru ? toParOf(x) : '–'}</td>
+      ${cells}<td class="sub ${tot && !tot.full ? 'part' : ''}"><b>${tot ? tot.t : ''}</b></td></tr>`;
+  }).join('');
   const teams = Object.values(st.seats).some((p) => p.team) ? F.teamBoard(st) : null;
+  const ago = G.lastUpdate ? Math.round((now - G.lastUpdate) / 1000) : null;
+  const fresh = ago == null ? '' : ago < 10 ? 'just now' : ago < 60 ? `${ago}s ago` : `${Math.round(ago / 60)} min ago`;
+  const offline = s.status === 'offline' || s.status === 'reconnecting';
+  return `
+    ${offline ? `<div class="note warn">No connection. You’re seeing the last scores this phone received${s.pending ? `, and ${s.pending === 1 ? '1 of your scores is' : `${s.pending} of your scores are`} waiting to send` : ''}. It catches up on its own.</div>` : ''}
+    <div class="lv-bar">
+      <span class="fine">${st.ended ? 'Final' : `Updated ${fresh || '…'}`} · ${lb.filter((x) => x.thru && !x.wd).length} of ${lb.length} playing</span>
+      ${hcpOn && r.format !== 'stableford' ? `<div class="segmented lv-seg">${[['gross', 'Gross'], ['net', 'Net']].map(([k, l]) => `<button class="${(G.view === k) ? 'active' : ''}" data-act="g-view" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
+    </div>
+    <div class="card lv-wrap" tabindex="0" aria-label="Live scorecard for every player"><table class="lv"><thead>${head}</thead><tbody>${body}</tbody></table></div>
+    <div class="legend"><span class="lv-s eagle">2</span>eagle <span class="lv-s birdie">3</span>birdie <span class="lv-s bogey">5</span>bogey <span class="lv-s double">6</span>double+ ${hcpOn ? '<i class="hs">•</i> stroke' : ''}</div>
+    ${teams ? `<h2>Teams (best ball)</h2><div class="card gm-board">${teams.map((t) => `<div class="gm-brow"><span>${esc(t.team)}</span><span class="gm-bname">${t.members.map(esc).join(', ')}</span><span>${t.thru || '–'}</span><span class="gm-score">${t.thru ? signed(t.toPar) : '–'}</span></div>`).join('')}</div>` : ''}`;
+}
+
+/** Money: skins, Nassau, junk, the pot, and who pays who. */
+function moneyTab(s) {
+  const st = s.state;
+  const sk = F.skins(st), jk = F.junk(st), pt = F.pot(st), na = F.nassau(st), su = F.settleUp(st);
   const name = (seat) => esc(st.seats[seat]?.name || '?');
   const status = { live: 'Live, not final', unsigned: 'Waiting for signed cards', disputed: 'A score is disputed', final: 'Final' }[su.status];
   return `
-    <div class="card gm-board">
-      <div class="gm-brow gm-bhead"><span>Pos</span><span>Player</span><span>Thru</span><span>${r.format === 'stableford' ? 'Points' : r.handicaps ? 'Net' : 'Score'}</span></div>
-      ${lb.map((x) => `<div class="gm-brow ${x.seat === s.mySeat ? 'me' : ''}">
-        <span class="gm-pos">${x.pos}${move(x)}</span>
-        <span class="gm-bname">${esc(x.name)} ${x.final ? '<span class="gm-flag ok" title="Card signed">✓</span>' : ''}${x.changed ? `<span class="gm-flag" title="${x.changed} changed">✎${x.changed}</span>` : ''}${x.disputed ? '<span class="gm-flag bad" title="Disputed score">⚠</span>' : ''}${x.joined ? '' : ' <small class="muted">(no phone)</small>'}
-          <small class="muted">${x.thru ? `${x.gross} gross` : ''}</small></span>
-        <span>${x.thru === r.holes ? 'F' : x.thru || '–'}</span>
-        <span class="gm-score">${score(x)}</span>
-      </div>`).join('')}
-    </div>
-    ${teams ? `<h2>Teams (best ball)</h2><div class="card gm-board">${teams.map((t) => `<div class="gm-brow"><span>${esc(t.team)}</span><span class="gm-bname">${t.members.map(esc).join(', ')}</span><span>${t.thru || '–'}</span><span class="gm-score">${t.thru ? signed(t.toPar) : '–'}</span></div>`).join('')}</div>` : ''}
+    ${na ? `<h2>Nassau · ${money(na.per)} a bet${na.net ? ' (net)' : ''}</h2><div class="card list">${na.bets.map((b) => `<div class="why-row"><span>${b.name}</span><span>${
+      b.status === 'won' ? `<b>${esc(b.winner)}</b> (${b.score})` : b.status === 'push' ? `Push: ${b.names.map(esc).join(' & ')}` : b.status === 'live' ? `Live · ${b.thru}/${b.of} holes` : b.status === 'disputed' ? '⚠ disputed' : b.status === 'void' ? 'Not enough players' : 'Waiting'}</span></div>`).join('')}</div>` : ''}
     ${sk ? `<h2>Skins · ${money(sk.per)} each</h2><div class="card gm-skins">${sk.holes.map((h) => `<span class="gm-skin ${h.status}" title="Hole ${h.hole}">${h.hole}<small>${h.status === 'won' ? esc(st.seats[h.seat].name.split(' ')[0]) + (h.skins > 1 ? ` ×${h.skins}` : '') : h.status === 'tied' ? 'tie' : h.status === 'disputed' ? '⚠' : '·'}</small></span>`).join('')}
       ${sk.carry ? `<p class="fine">${sk.carry} skin${sk.carry > 1 ? 's' : ''} carrying over.</p>` : ''}</div>` : ''}
     ${jk ? `<h2>Junk · ${money(jk.per)} each</h2><div class="card list">${Object.entries(jk.count).filter(([, c]) => c).map(([seat, c]) => `<div class="why-row"><span>${name(seat)}</span><span>${c} · ${jk.detail[seat].map((d) => `${d.kind} #${d.hole}`).join(', ')}</span></div>`).join('') || '<p class="fine">None yet.</p>'}</div>` : ''}
-    ${sk || jk || pt ? `<h2>Money · ${status}</h2><div class="card list">
-      ${Object.entries(su.net).map(([seat, v]) => `<div class="why-row"><span>${name(seat)}</span><span class="${v > 0 ? 'gm-plus' : v < 0 ? 'gm-minus' : ''}">${money(v)}</span></div>`).join('')}
+    <h2>Money · ${status}</h2><div class="card list">
+      ${Object.entries(su.net).map(([seat, v]) => `<div class="why-row"><span>${name(seat)}${st.seats[seat]?.wd ? ' <small class="muted">WD</small>' : ''}</span><span class="${v > 0 ? 'gm-plus' : v < 0 ? 'gm-minus' : ''}">${money(v)}</span></div>`).join('')}
       ${pt ? `<p class="fine">Pot ${money(pt.total)} (${pt.split.join('/')}).</p>` : ''}
       ${su.pays.length ? `<h3 class="gm-h3">Settle up</h3>${su.pays.map((p) => `<div class="why-row"><span>${name(p.from)} pays ${name(p.to)}</span><span>${money(p.amount)}</span></div>`).join('')}` : ''}
-      <p class="fine">The app tracks money only. Pay each other however your group does.</p></div>` : ''}`;
+      <p class="fine">The app tracks money only. Pay each other however your group does.</p></div>`;
 }
 
 function cardTab(s) {
@@ -450,6 +534,7 @@ function moreTab(s) {
       ${r.mode === 'locked' && !st.started ? '<button class="btn btn-primary btn-block" data-act="g-start">Start the game (locks players and rules)</button>' : ''}
       ${!st.ended && (r.mode === 'friendly' || !st.started) ? `<form class="gm-add" data-act="g-add"><input name="name" placeholder="Add a player" maxlength="30"><select name="card">${Array.from({ length: 10 }, (_, k) => `<option>${k + 1}</option>`).join('')}</select><button class="btn btn-small btn-primary" type="submit">Add</button></form>` : ''}
       ${Object.values(st.seats).filter((p) => p.key && p.key !== G.identity.pub && !st.final[p.seat]).map((p) => `<div class="why-row"><span>${esc(p.name)} is on a phone</span><button class="link" data-act="g-release" data-seat="${p.seat}">Free up</button></div>`).join('')}
+      ${!st.ended ? Object.values(st.seats).filter((p) => !p.wd && !st.final[p.seat]).map((p) => `<div class="why-row"><span>${esc(p.name)}</span><button class="link danger" data-act="g-wd" data-seat="${p.seat}">Withdraw</button></div>`).join('') : ''}
       ${!st.ended ? '<button class="btn btn-ghost btn-block" data-act="g-end">End the game</button>' : ''}
       <p class="fine">“Free up” lets a player rejoin from a new phone. It’s logged.</p></div>` : ''}
     <h2>Rules (sealed in the code)</h2>
@@ -458,6 +543,7 @@ function moreTab(s) {
       <div class="why-row"><span>Format</span><span>${r.format === 'stableford' ? 'Stableford' : 'Stroke play'}${r.handicaps ? ', with handicaps' : ''}</span></div>
       ${r.skins?.on ? `<div class="why-row"><span>Skins</span><span>${money(r.skins.per)}${r.skins.carry ? ', carry over' : ''}${r.skins.net ? ', net' : ''}</span></div>` : ''}
       ${r.junk?.on ? `<div class="why-row"><span>Junk</span><span>${money(r.junk.per)} each</span></div>` : ''}
+      ${r.nassau?.on ? `<div class="why-row"><span>Nassau</span><span>${money(r.nassau.per)} a bet${r.nassau.net ? ', net' : ''}</span></div>` : ''}
       ${r.pot?.entry ? `<div class="why-row"><span>Entry</span><span>${money(r.pot.entry)} · ${r.pot.split.join('/')}</span></div>` : ''}
     </div>
     <h2>Everything that happened</h2>
@@ -473,20 +559,36 @@ export async function gamesClick(act, el) {
   const s = G.session;
   const st = s?.state;
   switch (act) {
-    case 'g-home': G.screen = 'home'; G.joinState = 'idle'; G.session?.disconnect(); G.session = null; break;
+    case 'g-home':
+      G.screen = 'home'; G.joinState = 'idle';
+      // Stay connected to a game you're playing in (so Play-tab scores still reach it); drop anything else.
+      if (!(G.session?.mySeat && !G.session.state?.ended)) { G.session?.disconnect(); G.session = null; }
+      break;
     case 'g-new': G.draft = newDraft(); G.errors = []; G.screen = 'create'; break;
-    case 'g-open': G.screen = 'game'; G.joinState = 'looking'; openSession(el.dataset.id); break;
+    case 'g-open': G.screen = 'game'; G.joinState = 'looking'; if (G.session?.gameId !== el.dataset.id) openSession(el.dataset.id); break;
     case 'g-forget':
       if (!confirm('Remove this game from this phone? Others keep their copy.')) return;
       G.storage.remove(el.dataset.id);
       if (G.session?.gameId === el.dataset.id) { G.session.disconnect(); G.session = null; G.screen = 'home'; }
       break;
-    case 'g-set': G.draft[el.dataset.k] = el.dataset.k === 'holes' ? Number(el.dataset.v) : el.dataset.v; break;
+    case 'g-set':
+      if (el.dataset.k === 'mode' && el.dataset.v === 'locked' && !can('lockedGames')) { ctx.toast('🔒 Locked tournament mode is part of Caddie Pro.'); return; }
+      G.draft[el.dataset.k] = el.dataset.k === 'holes' ? Number(el.dataset.v) : el.dataset.v; break;
+    case 'g-view': G.view = el.dataset.v; break;
+    case 'g-wd': {
+      const p = st.seats[el.dataset.seat];
+      const self = el.dataset.seat === s.mySeat;
+      if (!confirm(self ? 'Withdraw from this game? Your scores so far stay, but you drop out of positions and payouts. This can’t be undone.' : `Withdraw ${p.name}? Their scores so far stay, but they drop out of positions and payouts. Everyone will see this.`)) return;
+      await s.send('withdraw', { seat: p.seat });
+      ctx.toast(`${p.name} withdrew.`);
+      if (self) G.tab = 'live';
+      break;
+    }
     case 'g-toggle-pars': G.draft.editPars = !G.draft.editPars; break;
     case 'g-padd': G.draft.players.push({ name: '', hcp: '', card: Math.floor(G.draft.players.length / 4) + 1, team: '' }); break;
     case 'g-premove': G.draft.players.splice(Number(el.dataset.i), 1); break;
     case 'g-create': return createGame();
-    case 'g-tab': if (G.tab === 'board') snapshotPositions(); G.tab = el.dataset.v; break;
+    case 'g-tab': if (G.tab === 'live') snapshotPositions(); G.tab = el.dataset.v; break;
     case 'g-share': return share();
     case 'g-claim':
       await s.send('claim', { seat: el.dataset.seat });
@@ -537,7 +639,7 @@ export async function gamesClick(act, el) {
 
 async function saveHole() {
   const s = G.session, st = s.state, r = st.rules;
-  const seats = scorableSeats(st, G.identity.pub).filter((x) => !st.final[x]);
+  const seats = scorableSeats(st, G.identity.pub).filter((x) => !st.final[x] && !st.seats[x].wd);
   const entries = [];
   let changing = false;
   for (const seat of seats) {
@@ -558,6 +660,8 @@ async function saveHole() {
   const body = { hole: G.hole, entries };
   if (G.reason.trim()) body.reason = G.reason.trim();
   await s.send('score', body);
+  const mine = entries.find((e) => e.seat === s.mySeat);
+  if (mine) ctx.onMyScore(G.hole, mine.s); // also lands on your own scorecard on the Play tab
   ctx.toast(s.status === 'live' ? `Hole ${G.hole} saved.` : `Hole ${G.hole} saved on this phone. It’ll send when you have signal.`);
   advance(r);
   ctx.rerender();
@@ -576,6 +680,9 @@ async function createGame() {
   const counts = {};
   for (const p of rules.players) counts[p.card] = (counts[p.card] || 0) + 1;
   if (Object.values(counts).some((n) => n > 6)) G.errors.push('A card can hold up to 6 players.');
+  if (rules.players.length > FREE_PLAYER_LIMIT && !can('bigEvents')) G.errors.push(`Games with more than ${FREE_PLAYER_LIMIT} players are part of Caddie Pro.`);
+  if ((rules.nassau.on || rules.junk.on || rules.pot.entry) && !can('moneyGames')) G.errors.push('Nassau, junk and entry fees are part of Caddie Pro.');
+  if (rules.mode === 'locked' && !can('lockedGames')) G.errors.push('🔒 Locked mode is part of Caddie Pro.');
   if (G.errors.length) { ctx.rerender(); window.scrollTo({ top: 0 }); return; }
   G.busy = true;
   ctx.rerender();
@@ -587,7 +694,7 @@ async function createGame() {
     G.joinState = 'looking';
     openSession(s.gameId);
     remember(s);
-    G.tab = rules.mode === 'locked' ? 'more' : rules.organizerSeat ? 'score' : 'board';
+    G.tab = rules.mode === 'locked' ? 'more' : rules.organizerSeat ? 'score' : 'live';
     ctx.rerender();
     share();
   } catch (e) {
@@ -645,7 +752,10 @@ export function gamesInput(el) {
 export function gamesChange(el) {
   const act = el.dataset.act;
   const d = G.draft;
-  if (act === 'g-toggle' && d) { d[el.dataset.k] = el.checked; ctx.rerender(); return true; }
+  if (act === 'g-toggle' && d) {
+    if (['junkOn', 'nassauOn'].includes(el.dataset.k) && el.checked && !can('moneyGames')) { el.checked = false; ctx.toast('Money games are part of Caddie Pro.'); return true; }
+    d[el.dataset.k] = el.checked; ctx.rerender(); return true;
+  }
   if (act === 'g-course' && d) {
     d.courseId = el.value;
     const c = el.value ? ctx.savedCourses().find((x) => x.id === el.value) : null;
@@ -658,6 +768,27 @@ export function gamesChange(el) {
   if (act === 'g-par' && d) { d.pars[Number(el.dataset.i)] = Number(el.value); ctx.rerender(); return true; }
   if ((act === 'g-pfield' && el.tagName === 'SELECT') || (act === 'g-field' && el.type === 'number')) { gamesInput(el); ctx.rerender(); return true; }
   return false;
+}
+
+/** The live game this phone plays in today (for the Play tab's score box), or null. */
+export function linkedGame(holeCount) {
+  const s = G.session, st = s?.state, r = st?.rules;
+  if (!r || !s.mySeat || st.ended || st.seats[s.mySeat].wd || st.final[s.mySeat]) return null;
+  if (r.mode === 'locked' && !st.started) return null;
+  if (holeCount && r.holes !== holeCount) return null;
+  return { name: r.name, gameId: s.gameId };
+}
+
+/** Sends a score saved on the Play tab to that game. Returns a message for the toast (or null). */
+export function sendMyScore(hole, strokes, holeCount) {
+  const link = linkedGame(holeCount);
+  if (!link) return null;
+  const s = G.session, st = s.state;
+  const cur = st.scores[s.mySeat]?.[hole];
+  if (cur && cur.s === strokes) return null;
+  if (cur && st.rules.mode === 'locked') return `Not sent: ${st.rules.name} already has a ${cur.s} for you on hole ${hole}. Change it on the Games tab (it needs a reason).`;
+  s.send('score', { hole, entries: [{ seat: s.mySeat, s: strokes, junk: cur?.junk || [] }] }).then(() => ctx.rerender());
+  return s.status === 'live' ? `Hole ${hole} saved · sent to ${link.name}.` : `Hole ${hole} saved · goes to ${link.name} when you have signal.`;
 }
 
 export const gamesState = G; // for tests and debugging

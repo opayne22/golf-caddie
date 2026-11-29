@@ -81,13 +81,20 @@ export async function verifyEvent(ev) {
 
 // ---------- Keeping this phone's key (IndexedDB holds the non-exportable key safely) ----------
 
-function idb(dbName) {
+function idbOnce(dbName, ms) {
   return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), ms);
     const req = indexedDB.open(dbName, 1);
     req.onupgradeneeded = () => req.result.createObjectStore('keys');
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => { clearTimeout(timer); resolve(req.result); };
+    req.onerror = () => { clearTimeout(timer); reject(req.error); };
+    req.onblocked = () => { clearTimeout(timer); reject(new Error('blocked')); };
   });
+}
+
+/** Opening the key store can hang on some Safari versions; a second try usually works. Never hang the app. */
+async function idb(dbName) {
+  try { return await idbOnce(dbName, 3000); } catch { return idbOnce(dbName, 4000); }
 }
 
 /** This phone's identity, created on first use. `profile` lets one browser act as several phones in testing. */
