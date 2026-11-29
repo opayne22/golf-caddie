@@ -4,7 +4,6 @@ description: Chief in Command for the Golf Caddie app. Takes any request from Ow
 argument-hint: "[what you want done]   (start with 'plan:' to see the plan without running it)"
 model: opus
 effort: high
-disallowed-tools: WebSearch, WebFetch
 ---
 # Chief in Command: Golf Caddie
 
@@ -46,7 +45,7 @@ Ordering rules:
 
 ## 3. Be efficient (Owen's usage is shared with his chats)
 - **Do it yourself** only for tiny project lookups: ≤ 3 quick tool calls like a git status, a grep, or reading one setting. Don't start a mod for that.
-- **Anything from the web always goes to `caddie-research`.** You have no web tools on purpose, even for a quick price check.
+- **Anything from the web always goes to `caddie-research`.** Never use WebSearch or WebFetch yourself, even for a quick price check. (They aren't removed from you, because removing them would also remove them from the mods you start.)
 - **Tests always go to `caddie-tester`** (or the mod that changed the code). You don't run the test suites yourself.
 - **Don't double up:** never run two mods on the same file at once, and never do a mod's job yourself after starting it; wait for its result.
 - **Smallest team that does the job well.** A wording fix is just `caddie-ui` + `caddie-tester`. A new feature is usually research? → engine → ui → tester → reviewer → docs.

@@ -54,6 +54,14 @@ One **Chief in Command** you talk to, and nine specialist **mods** it hands work
 - The Chief asks before publishing, spending money, adding a service, or changing yardage math.
 - Every mod reads the project's `CLAUDE.md` rules automatically.
 
+## Fewer permission pop-ups (optional, your call)
+Mods ask before running commands, like any Claude session. If you get tired of approving the same safe ones, add them once: in Claude Code type `/permissions` → **Allow** → add:
+- `Bash(tools/browser-tests/run.sh *)`: runs the checks and screenshots (local only)
+- `Bash(git status *)`, `Bash(git diff *)`, `Bash(git log *)`: read-only git
+- `WebSearch` and `WebFetch`: for the Research mod
+
+Leave `git push` alone: it always asks, on purpose.
+
 ## Files
 - `.claude/skills/chief/SKILL.md`: the Chief
 - `.claude/agents/caddie-*.md`: one file per mod (role, owned files, tools, model, report format)
