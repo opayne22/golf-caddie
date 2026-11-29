@@ -15,8 +15,12 @@ Owen's free iPhone web app: yards, wind, plays-like, club pick, Raintree green r
 - Do work on a new branch cut from `first-build`. Commit there. **Never push or merge into `first-build` without Owen's OK.** Run `/preflight` first.
 - Commits use Owen's GitHub noreply email (already set in this repo). Never his Gmail. The repo is public, so no private info in code.
 
+## The team (mods)
+- `/chief <request>` runs the Chief in Command, which hands work to the `caddie-*` mods in `.claude/agents/`. Who owns what: `.claude/README.md`.
+
 ## Test before saying done (must pass, show the numbers)
-1. Start the local server: `preview_start` with name `golf-caddie` (or `python3 -m http.server 8000` in the background).
+0. Easiest: `tools/browser-tests/run.sh` runs every self-check in headless Chrome and prints one JSON line (`e2e` / `solo` / `shots <url>` for more).
+1. Or start the local server: `preview_start` with name `golf-caddie` (or `python3 -m http.server 8000` in the background).
 2. Open http://localhost:8000/tests/all.html, wait for the green bar, and read `window.__all` → `{pass, fail, failures}`. All four suites (caddie, games, Raintree, stats & plans) must pass; today that's 376. For screens, also run `tools/browser-tests/` (29 + 29 checks, see its README).
 3. For anything on screen: screenshots at 375 and 430 px wide (phone) and desktop, light and dark.
 4. Add a check to the right `tests/*.js` file for every bug you fix.

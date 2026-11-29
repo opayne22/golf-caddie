@@ -14,6 +14,8 @@ A phone app that works like a pocket caddie. On every hole it shows:
 
 **New: Raintree home club.** North and South are built in, with real scorecards, a slope map and putt read for every green, and walk-your-putt in feet. See [docs/RAINTREE.md](docs/RAINTREE.md).
 
+**Claude team:** type `/chief <what you want>` in Claude Code inside this folder. A Chief in Command hands the work to specialist mods (research, UI, engine, courses, tester, debugger, reviewer, release, docs). See [.claude/README.md](.claude/README.md).
+
 **New look (Nov 29): Raintree club colors and course pictures.** Burgundy and cream with Oswald and Lato, the same as Raintree's own site. Every hole has a real satellite picture (Esri imagery, tee at the bottom, green at the top, the hole's line drawn on), and courses have picture cards and thumbnails. See `js/aerial.js` and `fonts/LICENSE.md`.
 
 **New: scorecard, Stats, handicap and Caddie Pro (live since Nov 29).** Keep score under the yardages, see your stats and a handicap estimate, and play money games like Nassau. Live games now show everyone in one ScoreLynx-style grid. Free vs Pro and the plan to sell it: [docs/PRO.md](docs/PRO.md).

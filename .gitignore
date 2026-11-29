@@ -1,3 +1,6 @@
 .DS_Store
 tools/cache/
 __pycache__/
+
+tools/browser-tests/.venv/
+tools/browser-tests/*.png
