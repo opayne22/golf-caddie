@@ -25,6 +25,11 @@ PY
 case "${1:-}" in
   e2e)  "$VENV/bin/python3" "$HERE/gc_e2e.py" "$HERE" | tail -32 ;;
   solo) "$VENV/bin/python3" "$HERE/gc_solo.py" "$HERE" | tail -32 ;;
+  ui)   "$VENV/bin/python3" "$HERE/gc_ui.py" "$HERE" | tail -32 ;;
+  learn) "$VENV/bin/python3" "$HERE/gc_learn.py" "$HERE" | tail -40 ;;
+  bagui) "$VENV/bin/python3" "$HERE/gc_bagui.py" "$HERE" | tail -60 ;;
+  edge) "$VENV/bin/python3" "$HERE/gc_edge.py" "$HERE" | tail -120 ;;
+  screens) "$VENV/bin/python3" "$HERE/gc_screens.py" "$HERE" "${2:-all}" ;;
   shots)
     "$VENV/bin/python3" - "$HERE" "${2:-http://localhost:8000/}" <<'PY'
 import sys, time; sys.path.insert(0, sys.argv[1]); from cdp import B

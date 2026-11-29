@@ -15,7 +15,7 @@ function frame(green, player) {
   const rot = ([x, y]) => [x * cos - y * sin, x * sin + y * cos];
   const unrot = ([x, y]) => [x * cos + y * sin, -x * sin + y * cos];
   const outline = green.outline ? green.outline.map((p) => rot(toLocal(c, p))) : null;
-  let ext = 16; // meters, smallest half-size shown
+  let ext = outline ? 9 : 16; // meters, smallest half-size shown (a small green fills the picture; an unmapped one stays a fixed circle)
   const xFit = HALF / (W / 2 - 24); // horizontal room relative to vertical room
   if (outline) for (const [x, y] of outline) ext = Math.max(ext, Math.abs(x) * xFit, Math.abs(y));
   const scale = HALF / ext;

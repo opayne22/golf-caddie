@@ -75,7 +75,7 @@ export function greenMapSvg({ green, surface, field, viewFrom, pin, ball, path, 
     return `<line class="gm-aimline" x1="${f1(bx)}" y1="${f1(by)}" x2="${f1(ax)}" y2="${f1(ay)}"/><circle class="gm-aim" cx="${f1(ax)}" cy="${f1(ay)}" r="6"/>`;
   })() : '';
   const ballSvg = ball ? (() => { const [x, y] = toSvg(ball); return `<circle class="gm-ball" cx="${f1(x)}" cy="${f1(y)}" r="5"/>`; })() : '';
-  return `<svg class="green-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Green slope map. Arrows point downhill. Tap to place the ${mode === 'ball' ? 'ball' : 'pin'}.">
+  return `<svg class="green-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="${surface ? 'Green slope map. Arrows point downhill. ' : 'Green. '}Tap to place the ${mode === 'ball' ? 'ball' : 'pin'}.">
     <defs><clipPath id="gclip"><path d="${outlineD}"/></clipPath></defs>
     <path class="gm-green" d="${outlineD}"/>
     ${shading ? `<g clip-path="url(#gclip)" class="gm-shade">${shading}</g>` : ''}

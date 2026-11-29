@@ -4,14 +4,15 @@ import { store } from './store.js';
 import { startGps, stopGps, locateOnce } from './gps.js';
 import { nearbyCourses, searchCourses, downloadCourse, weather, elevationQuick, elevationPrecise } from './services.js';
 import { normalizeCourse, mappedCount } from './course.js';
-import { holeModel, demoSpot } from './round.js';
+import { holeModel, demoSpot, keepPinsOnGreens, countPins, greenReading } from './round.js';
+import { LEARN, isLearnable, judgeShot, addShot, learnSummary } from './caddie.js';
 import { greenSvg, tapToPin } from './green.js';
 import { openMap, closeMap } from './map.js';
-import { distanceM } from './geo.js';
+import { distanceM, distanceYd } from './geo.js';
 import * as V from './views.js';
 import * as Games from './game/ui.js';
 import { loadHomeClub, builtinCourse, isBuiltin, greenData } from './club.js';
-import { makeSurface, slopeField, readPutt, ballFromWalk, FT } from './greenread.js';
+import { makeSurface, slopeField, ballFromWalk, FT } from './greenread.js';
 import { greenMapSvg, tapToSpot } from './greenmap.js';
 import { createStepDetector, stepsToFeet, strideFromCalibration, startMotion } from './putt.js';
 import { bearing } from './geo.js';
@@ -49,6 +50,12 @@ const S = {
   card: store.card(),       // your scorecard in progress (or null)
   entry: {},                // this hole's score before you press Save
   finish: null,             // round summary data while the finish sheet is open
+  shots: store.shots(),     // learn my club distances: { [clubId]: [{ yd, at }] }, newest 10 per club
+  mark: store.mark(),       // the shot waiting for its end mark: { clubId, courseId, holeIdx, from, accM, at } or null
+  markClub: null,           // club you picked for the next Mark (null = follow the club pick)
+  pickId: null,             // club the caddie is picking right now (set while the hole screen draws)
+  lastMarkClub: null,
+  lastShot: null,           // { clubId, clubName, yd, n, at } of the last shot that was counted
 };
 
 const teeOf = (hole) => hole?.tees?.[S.settings.tee] || hole?.tee || null;
@@ -75,6 +82,20 @@ function position(hole) {
 
 const currentHole = () => S.course?.holes[S.holeIdx] || null;
 const currentPin = () => S.pins[S.holeIdx] || null;
+
+/** Saves the pin for this hole (kept for today on this phone) and re-measures to it. */
+function setPin(spot) {
+  S.pins[S.holeIdx] = spot;
+  if (!S.demo && S.course && store.savePin(S.course.id, S.holeIdx, spot) === false) toast('Phone storage is full, so this pin won’t be remembered.');
+  S.elev.key = null;
+}
+
+/** Back to the middle of the green: this hole's pin, or (all = true) every pin saved today for this course. */
+function resetPin(all = false) {
+  if (all) { S.pins = {}; if (!S.demo && S.course) store.clearPins(S.course.id); }
+  else { delete S.pins[S.holeIdx]; if (!S.demo && S.course) store.savePin(S.course.id, S.holeIdx, null); }
+  S.elev.key = null;
+}
 
 // ---------- Data fetching ----------
 
@@ -137,7 +158,8 @@ function startRound(course, { demo = false, holeIdx = 0 } = {}) {
   S.course = course;
   S.demo = demo;
   S.holeIdx = Math.min(holeIdx, course.holes.length - 1);
-  S.pins = demo ? {} : store.pins(course.id);
+  S.pins = demo ? {} : keepPinsOnGreens(course.holes, store.pins(course.id));
+  if (S.mark && (S.mark.courseId !== course.id || demo || (Date.now() - S.mark.at) / 60000 > LEARN.staleMin)) { S.mark = null; store.saveMark(null); }
   S.spot = null;
   S.elev = { status: 'idle', key: null, dzFt: null, source: null };
   S.weather = { status: 'idle', data: null };
@@ -284,6 +306,8 @@ function finishRound() {
   store.saveHistory([done, ...store.history().filter((r) => r.id !== done.id)]);
   S.card = null; S.finish = null; S.entry = {};
   store.saveCard(null);
+  // A new round starts with every pin back in the middle.
+  if (!done.demo && done.courseId) { store.clearPins(done.courseId); if (S.course?.id === done.courseId) { S.pins = {}; S.elev.key = null; } }
   closeSheet();
   toast(done.demo ? 'Demo round finished (not counted in stats).' : 'Round saved. Here are your stats.');
   setView('stats');
@@ -294,6 +318,119 @@ function onMyGameScore(h, s) {
   const c = S.card;
   if (!c || c.date !== todayIso() || h > c.holesCount || c.holes[h]?.s === s) return;
   try { S.card = SC.setHole(c, h, { ...(c.holes[h] || {}), s }); store.saveCard(S.card); } catch { /* ignore */ }
+}
+
+// ---------- Learn my club distances ----------
+// Mark a shot (your GPS spot + the club). Only the next Mark tap (where the ball landed) gives the straight-line yards; walking or changing hole never saves a shot.
+// Shots under 20 or over 350 yds, rough GPS (worse than 15 m) and putters are ignored. Only "use this" ever changes the bag.
+
+const clubById = (id) => S.bag.find((c) => c.id === id) || null;
+
+/** The club the next Mark will use: the one you tapped, else the club the caddie picks, else the last one you marked
+ *  (or the club of the shot that is open right now). With no club pick (Tournament mode) it follows your last club. */
+function markClubId() {
+  const ok = (id) => (id && isLearnable(clubById(id)) ? id : null);
+  return ok(S.markClub) || ok(S.pickId) || ok(S.lastMarkClub) || ok(S.mark?.clubId) || ok(S.lastShot?.clubId);
+}
+
+/** Everything the Mark button needs on the Play screen. Read it, don't change it. */
+function markModel() {
+  const g = S.gps;
+  const live = !!S.course && !S.demo && g.status === 'ok' && !!g.pos;
+  const id = markClubId();
+  const mk = S.mark && S.mark.courseId === S.course?.id ? S.mark : null;
+  return {
+    available: !!S.course && !S.demo,                       // false in the demo (no real GPS)
+    gpsReady: live && Number.isFinite(g.accM) && g.accM <= LEARN.maxAccM,
+    gpsAccM: live && Number.isFinite(g.accM) ? Math.round(g.accM) : null,
+    clubId: id, clubName: clubById(id)?.name || null,       // club the next Mark uses (null = ask the player to pick)
+    clubs: S.bag.filter(isLearnable).map((c) => ({ id: c.id, name: c.name, on: c.on })),
+    open: mk ? {                                            // a shot waiting for its end mark
+      clubId: mk.clubId, clubName: clubById(mk.clubId)?.name || null, hole: mk.holeIdx + 1,
+      ageMin: Math.max(0, Math.round((Date.now() - mk.at) / 60000)),
+      yards: live ? Math.round(distanceYd(mk.from, g.pos)) : null, // how far you've walked from the mark so far
+    } : null,
+    last: S.lastShot,
+    tournament: !!S.settings.tournament,                    // logging is allowed; nothing here changes the club pick
+  };
+}
+
+/** Ends the open shot at where you are now. Returns { saved, say, why? } or null if nothing was open. */
+function endMark(why) {
+  const mk = S.mark;
+  if (!mk) return null;
+  S.mark = null; store.saveMark(null);
+  if (why === 'next' && (mk.holeIdx !== S.holeIdx || mk.courseId !== S.course?.id)) return null; // a leftover from another hole
+  const g = S.gps;
+  const to = !S.demo && g.status === 'ok' ? g.pos : null;
+  const j = judgeShot({ from: mk.from, to, fromAccM: mk.accM, toAccM: g.accM, fromAt: mk.at, toAt: Date.now() });
+  if (!j.ok) return { saved: false, why: j.why, say: j.say };
+  const club = clubById(mk.clubId);
+  if (!isLearnable(club)) return { saved: false, why: 'club', say: 'That club isn’t in your bag anymore, so the shot wasn’t counted.' };
+  const list = addShot(S.shots[club.id], j.yd, Date.now());
+  S.shots = { ...S.shots, [club.id]: list };
+  const kept = store.saveShots(S.shots);
+  S.lastShot = { clubId: club.id, clubName: club.name, yd: j.yd, n: list.length, at: Date.now() };
+  const prog = list.length >= LEARN.minShots ? '' : ` (${list.length} of ${LEARN.minShots} shots so far)`;
+  return { saved: true, say: `${club.name}: ${j.yd} yds saved${prog}.${kept ? '' : ' Phone storage is full, so it won’t be kept.'}` };
+}
+
+/** Changing hole with a shot still open: it is dropped, never measured (walking up is not where the ball is). */
+function dropOpenMark() {
+  if (!S.mark) return;
+  S.mark = null; store.saveMark(null);
+  toast('Shot not saved: tap “My ball is here” where it lands.', 4500);
+}
+
+function markShot() {
+  if (!S.course) return toast('Open a course first.');
+  if (S.demo) return toast('Marking shots needs real GPS, so it’s off in the demo.');
+  const g = S.gps;
+  if (g.status !== 'ok' || !g.pos) return toast('Marking a shot needs your GPS. Turn on Location for this app and try again.');
+  if (!(g.accM <= LEARN.maxAccM)) return toast(Number.isFinite(g.accM) ? `GPS is only good to about ${Math.round(g.accM)} m right now. Wait a few seconds and tap again.` : 'GPS isn’t accurate enough right now. Wait a few seconds and tap again.');
+  const id = markClubId();
+  if (!id) return toast('Pick the club you hit first.');
+  const done = endMark('next'); // this tap also ends the shot before it
+  S.mark = { clubId: id, courseId: S.course.id, holeIdx: S.holeIdx, from: g.pos, accM: g.accM, at: Date.now() };
+  store.saveMark(S.mark);
+  S.lastMarkClub = id; S.markClub = null;
+  toast(`${done ? done.say + ' ' : ''}Marked your ${clubById(id).name}. Walk to the ball and tap Mark again where it lands.`, done ? 4500 : 2600);
+  render();
+}
+
+function pickMarkClub(id) {
+  if (!isLearnable(clubById(id))) return toast('That club isn’t in your bag.');
+  if (S.mark) { S.mark = { ...S.mark, clubId: id }; store.saveMark(S.mark); } // changing your mind about the shot you just marked
+  else S.markClub = id;
+  render();
+}
+
+function cancelMark() {
+  if (!S.mark) return;
+  S.mark = null; store.saveMark(null);
+  toast('Shot cleared.');
+  render();
+}
+
+/** "Use this": copies the learned distance into the bag. Only runs when the player taps it. */
+function useLearned(id) {
+  const row = learnSummary(S.bag, S.shots).find((r) => r.id === id);
+  if (!row) return toast('That club isn’t in your bag anymore.');
+  if (row.learned == null) return toast(`Mark at least ${LEARN.minShots} shots with your ${row.name} first.`);
+  updateClub(id, (c) => ({ ...c, carry: clamp(row.learned) }));
+  toast(`${row.name} set to ${row.learned} yds (from ${row.used} shots).`);
+  render();
+}
+
+function clearShots(id) {
+  const c = clubById(id), n = (S.shots[id] || []).length;
+  if (!c || !n) return;
+  if (!confirm(`Clear the ${n} shot${n === 1 ? '' : 's'} saved for your ${c.name}? Your typed distance stays.`)) return;
+  const rest = { ...S.shots };
+  delete rest[id];
+  S.shots = rest;
+  store.saveShots(S.shots);
+  render();
 }
 
 // ---------- Rendering ----------
@@ -315,7 +452,8 @@ function render() {
         S.autoGreen[S.holeIdx] = true;
         S.mode = 'green';
       }
-      const base = { hole, idx: S.holeIdx, count: S.course.holes.length, pos, tee: S.settings.tee, mode: hole.green ? S.mode : null };
+      S.pickId = null;
+      const base = { hole, idx: S.holeIdx, count: S.course.holes.length, pos, tee: S.settings.tee, mode: hole.green ? S.mode : null, mark: markModel() };
       if (!hole.green) html = V.playUnmapped(base);
       else if (S.mode === 'green') html = can('greenRead') ? renderGreen(hole, pos, base) : V.holeHeader(base) + VS.upsell('greenRead', 'Slope maps for every green, the putt’s break and where to aim, and walk-your-putt distances.');
       else if (!pos.pt) html = V.playNoPosition(base);
@@ -327,8 +465,11 @@ function render() {
           bag: S.bag, settings: locked ? { ...S.settings, tournament: true } : S.settings,
         });
         if (locked) m.proLocked = true;
+        m.pinCount = countPins(S.pins); // pins set today for this course (the "Clear every pin" link shows when > 0)
+        S.pickId = m.pick?.club?.id || null;
+        base.mark = markModel();
         html = V.playHole({
-          ...base, m, weatherState: S.weather, elevState: S.elev, whyOpen: S.whyOpen,
+          ...base, m, pinCount: m.pinCount, weatherState: S.weather, elevState: S.elev, whyOpen: S.whyOpen,
           green: greenSvg(hole.green, pos.pt, currentPin()),
         });
         scheduleElevation();
@@ -343,7 +484,7 @@ function render() {
   } else if (S.view === 'bag') {
     title = S.course ? S.course.name : '';
     const teeSets = S.course?.teeSets || S.home?.club?.courses?.[0]?.teeSets || null;
-    html = V.bagView({ bag: S.bag, settings: S.settings, warnings: bagWarnings() })
+    html = V.bagView({ bag: S.bag, settings: S.settings, warnings: bagWarnings(), learn: learnSummary(S.bag, S.shots) })
       .replace('<h2>About the numbers</h2>', VG.homeSettings({ teeSets, tee: S.settings.tee, stimp: S.settings.stimp, strideFt: S.settings.strideFt, breakPct: S.settings.breakPct }) + '<h2>About the numbers</h2>');
   } else if (S.view === 'games') {
     const g = Games.renderGames();
@@ -351,7 +492,7 @@ function render() {
     html = g.html;
   } else {
     title = S.course ? S.course.name : '';
-    html = V.coursesView({ ...S.search, recent: store.recent().map((r) => ({ ...r, center: store.course(r.id)?.center || null })), currentId: S.course?.id, home: S.home, tee: S.settings.tee });
+    html = V.coursesView({ ...S.search, recent: store.recent(), currentId: S.course?.id, home: S.home, tee: S.settings.tee });
   }
 
   if (S.busy) html = `<div class="busy">${V.spinner}<p>${V.esc(S.busy)}</p></div>`;
@@ -387,7 +528,7 @@ function surfaceFor(green) {
   return surfaces.get(green.id);
 }
 
-let readCache = { key: null, read: null };
+let readCache = { key: null, gr: null };
 function renderGreen(hole, pos, base) {
   const sf = surfaceFor(hole.green);
   const pin = currentPin() || hole.green.center;
@@ -395,17 +536,22 @@ function renderGreen(hole, pos, base) {
   if (!ball && pos.kind === 'gps' && (pos.accM ?? 99) <= 12 && distanceM(pos.pt, hole.green.center) < 45) { ball = pos.pt; src = 'gps'; }
   const viewFrom = ball || (pos.pt && distanceM(pos.pt, hole.green.center) < 600 ? pos.pt : teeOf(hole)) || null;
   S.greenView = { viewFrom };
-  let read = null;
-  if (ball) {
-    const key = `${hole.green.id}|${ball.join()}|${pin.join()}|${S.settings.stimp}|${S.settings.breakPct}`;
-    if (readCache.key !== key) readCache = { key, read: readPutt({ surface: sf?.s || null, ball, hole: pin, stimp: S.settings.stimp, strength: S.settings.breakPct / 100 }) };
-    read = readCache.read;
+  // Tournament mode (Rule 4.3): distance only. greenReading() strips the slope map, break, aim and putt line.
+  const tournament = !!S.settings.tournament;
+  let gr;
+  if (tournament) gr = greenReading({ tournament, sf, ball, pin });
+  else {
+    const key = `${hole.green.id}|${ball ? ball.join() : ''}|${pin.join()}|${S.settings.stimp}|${S.settings.breakPct}`;
+    if (readCache.key !== key) readCache = { key, gr: greenReading({ tournament, sf, ball, pin, stimp: S.settings.stimp, breakPct: S.settings.breakPct }) };
+    gr = readCache.gr;
   }
+  const read = gr.read;
   const distFt = S.putt.src === 'walk' && S.putt.walked ? S.putt.walked.ft : ball ? distanceM(ball, pin) * FT : 0;
-  const svg = greenMapSvg({ green: hole.green, surface: sf?.s, field: sf?.field, viewFrom, pin, ball, path: sf ? read?.path : null, aim: sf && read && Math.abs(read.aimIn) >= 1.5 ? read.aimPoint : null, mode: S.putt.place });
+  const svg = greenMapSvg({ green: hole.green, surface: gr.surface, field: gr.field, viewFrom, pin, ball, path: gr.path, aim: gr.aim, mode: S.putt.place });
   return VG.greenMode({
-    ...base, svg, read, ball, ballSource: src, walked: S.putt.walked, hasSlope: !!sf, fit: greenData(hole.green.id)?.fit,
+    ...base, svg, read, ball, ballSource: src, walked: S.putt.walked, hasSlope: gr.hasSlope, fit: tournament ? null : greenData(hole.green.id)?.fit,
     viewBearing: viewFrom ? bearing(viewFrom, hole.green.center) : 0, place: S.putt.place, stimp: S.settings.stimp, distFt, breakPct: S.settings.breakPct,
+    pinSet: !!currentPin(), tournament,
   });
 }
 
@@ -476,9 +622,11 @@ function savedCourses() {
 }
 
 function bagWarnings() {
-  const on = S.bag.filter((c) => c.on);
+  const hasDist = (c) => Number.isFinite(Number(c.carry)) && Number(c.carry) > 0;
+  const on = S.bag.filter((c) => c.on && hasDist(c));
   const w = [];
-  if (!on.length) w.push('Turn on at least one club to get club picks.');
+  if (!S.bag.some((c) => c.on)) w.push('Turn on at least one club to get club picks.');
+  for (const c of S.bag) if (c.on && !hasDist(c)) w.push(`Your ${c.name} has no distance, so it is skipped. Enter how far it carries.`);
   for (let i = 1; i < on.length; i++) {
     if (on[i].carry >= on[i - 1].carry) w.push(`Your ${on[i].name} goes as far as your ${on[i - 1].name}. Double-check those two.`);
   }
@@ -545,6 +693,7 @@ function gotoHole(i) {
   if (!S.course) return;
   const n = Math.max(0, Math.min(S.course.holes.length - 1, i));
   if (n === S.holeIdx) return;
+  dropOpenMark(); // a shot is only saved by tapping "My ball is here", so leaving the hole cancels it
   S.holeIdx = n;
   S.spot = null;
   resetHoleView();
@@ -621,9 +770,7 @@ document.addEventListener('click', (e) => {
       if (S.putt.place === 'ball') {
         S.putt = { ...S.putt, ball: spot, src: 'tap', walked: null, place: 'pin' };
       } else {
-        S.pins[S.holeIdx] = spot;
-        if (!S.demo) store.savePin(S.course.id, S.holeIdx, spot);
-        S.elev.key = null;
+        setPin(spot);
       }
       return render();
     }
@@ -688,22 +835,28 @@ document.addEventListener('click', (e) => {
     case 'toggle-why': S.whyOpen = !S.whyOpen; return render();
     case 'retry-weather': return refreshWeather();
     case 'retry-elev': S.elev = { status: 'idle', key: null, dzFt: null, source: null }; return render();
-    case 'pin-reset':
-      delete S.pins[S.holeIdx];
-      if (!S.demo) store.savePin(S.course.id, S.holeIdx, null);
-      S.elev.key = null;
+    case 'pin-reset': resetPin(); return render();
+    case 'pins-clear': {
+      const n = countPins(S.pins);
+      if (!n) return render();
+      if (!confirm(`Clear the ${n} pin${n === 1 ? '' : 's'} you set today on this course? Every hole goes back to the middle of the green.`)) return;
+      resetPin(true);
       return render();
+    }
     case 'green-tap': {
       const svg = el.querySelector('svg');
       const hole = currentHole();
       const pos = position(hole);
       const spot = svg && tapToPin(svg, e.clientX, e.clientY, hole.green, pos.pt);
       if (!spot) return toast('Tap on the green to place the pin.');
-      S.pins[S.holeIdx] = spot;
-      if (!S.demo) store.savePin(S.course.id, S.holeIdx, spot);
-      S.elev.key = null;
+      setPin(spot);
       return render();
     }
+    case 'mark-shot': return markShot();
+    case 'mark-club': return pickMarkClub(el.dataset.id);
+    case 'mark-cancel': return cancelMark();
+    case 'learn-use': return useLearned(el.dataset.id);
+    case 'learn-clear': return clearShots(el.dataset.id);
     case 'shape':
       S.settings = store.saveSettings({ shape: el.dataset.v });
       return render();
@@ -850,4 +1003,4 @@ function boot() {
 boot();
 
 // For tests and debugging in the browser console.
-window.__caddie = { S, render, gotoHole, games: Games.gamesState };
+window.__caddie = { S, render, gotoHole, games: Games.gamesState, markShot, markModel };

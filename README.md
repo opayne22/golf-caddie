@@ -16,7 +16,9 @@ A phone app that works like a pocket caddie. On every hole it shows:
 
 **Claude team:** type `/chief <what you want>` in Claude Code inside this folder. A Chief in Command hands the work to specialist mods (research, UI, engine, courses, tester, debugger, reviewer, release, docs). See [.claude/README.md](.claude/README.md).
 
-**New look (Nov 29): Raintree club colors and course pictures.** Burgundy and cream with Oswald and Lato, the same as Raintree's own site. Every hole has a real satellite picture (Esri imagery, tee at the bottom, green at the top, the hole's line drawn on), and courses have picture cards and thumbnails. See `js/aerial.js` and `fonts/LICENSE.md`.
+**New look (Nov 29): Raintree club colors, cleaner screens.** Burgundy and cream with Oswald and Lato, the same as Raintree's own site (`fonts/LICENSE.md`). The satellite hole photos were removed (they looked rough); the Map sheet stays for setting up unmapped holes and tap-to-measure.
+
+**New (Nov 29): cleaner My Bag and Green & putt, 3 and 4 Iron, saved pins, Mark shot.** My Bag is a simple list (tap a club to change it), with 3 Iron and 4 Iron added (off until you switch them on). Green & putt puts the answer (distance and aim) on top, with a simple Your ball / Your pin switch. Pins you tap are kept for the day on every hole. **Mark shot** on Play learns how far you really hit each club: tap Mark shot where you hit, then "My ball is here" where it stopped; after 3 shots My Bag offers your real number (it never changes the bag on its own).
 
 **New: scorecard, Stats, handicap and Caddie Pro (live since Nov 29).** Keep score under the yardages, see your stats and a handicap estimate, and play money games like Nassau. Live games now show everyone in one ScoreLynx-style grid. Free vs Pro and the plan to sell it: [docs/PRO.md](docs/PRO.md).
 
@@ -31,7 +33,7 @@ It is **not** an Apple Watch app yet. That needs Xcode (see "What's next").
  │ Play · My Bag · Courses   │       │ OpenStreetMap: course maps   │
  │ GPS → yards → plays like  │ ◄───► │ Open-Meteo:   wind, temp     │
  │      → club → aim tip     │       │ USGS:         elevation      │
- │ Saved on phone: bag,      │       │ Esri:         satellite map  │
+ │ Saved on phone: bag,      │       │ Esri:         Map sheet      │
  │ courses, today's pins     │       └──────────────────────────────┘
  └───────────────────────────┘
 ```
@@ -62,7 +64,7 @@ It is **not** an Apple Watch app yet. That needs Xcode (see "What's next").
 1. **Courses tab** → **Courses near me** or search by name → tap your course. It downloads once (2–15 seconds) and then works with no signal.
 2. **My Bag tab** → type how far each club **carries in the air**. Switch off clubs you don't carry. Pick your usual shot curve.
 3. **Play tab** → walk up to your ball. The big number is the "plays like" distance, and the green button is your club.
-   - Tap the green picture where the flag is for exact yards to the pin. It resets each day.
+   - Tap the green picture where the flag is for exact yards to the pin. It's kept for every hole until the end of the day.
    - Swipe left/right or use the arrows to change holes. Tap "Hole 6" to jump to any hole.
    - Tap **Why 155?** to see every adjustment.
    - **Map** shows the hole on satellite. Tap anywhere to measure from that spot (for example, from the tee before you hit).

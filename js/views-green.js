@@ -1,6 +1,6 @@
 // Screens for the green: slope map, putt read, "walk your putt", stride calibration and course switching.
 
-import { esc, icon, spinner, holeHeader, positionPill, homeClubCard } from './views.js';
+import { esc, icon, spinner, holeHeader, positionPill, homeClubCard, foldOpen } from './views.js';
 import { aimWords } from './greenread.js';
 
 const ft = (n) => (n < 10 ? n.toFixed(1) : Math.round(n));
@@ -13,58 +13,95 @@ function fallWords(downhill, viewBearing) {
   return words[Math.round(rel / 45) % 8];
 }
 
-export function greenMode({ hole, idx, count, pos, tee, svg, read, ball, ballSource, walked, hasSlope, fit, viewBearing, place, stimp, distFt, breakPct = 100 }) {
+/** The aim in one phrase and an arrow tilt: "2 cups left", "Left edge", or the middle of the cup. A cup is 4.25 in wide. */
+function aimGlance(aimIn) {
+  const a = Math.abs(aimIn), side = aimIn > 0 ? 'right' : 'left';
+  if (a < 1.5) return { words: 'Middle of the cup', tilt: 0 };
+  if (a < 4) return { words: aimWords(aimIn), tilt: side === 'right' ? 20 : -20 };
+  if (a >= 24) return { words: `${ft(a / 12)} ft ${side}`, tilt: side === 'right' ? 80 : -80 };
+  const cups = Math.round((a / 4.25) * 2) / 2;
+  const num = cups % 1 ? `${Math.floor(cups) || ''}½` : `${cups}`;
+  return { words: `${num} ${cups === 1 ? 'cup' : 'cups'} ${side}`, tilt: (side === 'right' ? 1 : -1) * (cups < 3 ? 45 : 70) };
+}
+
+/**
+ * pinSet: true when you've placed today's flag, which shows a "Pin back to middle" link.
+ * tournament: distance only (Rule 4.3). No aim, break, slope, "plays like" or slope key is drawn, and nothing says "slope".
+ */
+export function greenMode({ hole, idx, count, pos, tee, svg, read, ball, ballSource, walked, hasSlope, fit, viewBearing, place, stimp, distFt, breakPct = 100, pinSet, tournament = false }) {
   const ballLine = {
     walk: `From your walk: ${ft(walked?.ft || 0)} ft`,
     tap: 'Ball placed on the map',
     gps: `From your GPS (±${Math.round((pos.accM || 0) * 3.28)} ft)`,
   }[ballSource] || '';
-  let readCard;
+  let readCard, detailCard = '';
   if (!ball) {
     readCard = `<section class="card read empty-card">
       <h2>Where’s your ball?</h2>
-      <p>Tap <b>Ball</b> below and then tap the map where your ball is, or walk your putt.</p>
+      <p>Choose <b>Your ball</b> below and tap the green where it is, or walk your putt.</p>
       <button class="btn btn-primary btn-block" data-act="walk-open">${icon.pin}<span>Walk my putt</span></button>
     </section>`;
   } else if (!read) {
     readCard = `<section class="card read center-msg">${spinner}<span>Reading the green…</span></section>`;
   } else {
     const up = read.elevIn;
-    const slopeLine = Math.abs(up) < 1 ? 'About level' : `${Math.abs(up) < 10 ? Math.abs(up).toFixed(1) : Math.round(Math.abs(up))} in ${up > 0 ? 'uphill' : 'downhill'}`;
+    const len = (n) => { const a = Math.abs(n); return a >= 24 ? `${(a / 12).toFixed(1)} ft` : `${a < 10 ? a.toFixed(1) : Math.round(a)} in`; };
+    const slopeLine = Math.abs(up) < 1 ? 'About level' : `${len(up)} ${up > 0 ? 'uphill' : 'downhill'}`;
+    const aim = hasSlope ? aimGlance(read.aimIn) : { words: 'Straight at the hole', tilt: 0 };
     readCard = `<section class="card read">
-      <div class="read-top">
-        <div><div class="eyebrow">Putt</div><div class="read-big">${ft(distFt)}<span class="unit">ft</span></div><div class="fine">${esc(ballLine)}</div></div>
-        <div class="read-aim"><div class="eyebrow">Aim</div><div class="read-aimtext">${hasSlope ? esc(aimWords(read.aimIn)) : 'Straight at it'}</div>
-          ${hasSlope && Math.abs(read.aimIn) >= 1.5 ? `<div class="fine">${Math.round(Math.abs(read.aimIn))} in ${read.aimIn > 0 ? 'right' : 'left'} of the hole</div>` : ''}</div>
+      <div class="read-hero">
+        <div class="read-dist"><div class="eyebrow">Putt</div><div class="read-big">${ft(distFt)}<span class="unit">ft</span></div>${tournament && ballLine ? `<div class="fine">${esc(ballLine)}</div>` : ''}</div>
+        ${tournament ? '' : `<div class="read-aim">
+          <span class="aim-arrow" style="transform:rotate(${aim.tilt}deg)">${icon.arrow}</span>
+          <div><div class="eyebrow">Aim</div><div class="read-aimtext">${esc(aim.words)}</div></div>
+        </div>`}
       </div>
-      <div class="read-rows">
-        <div class="why-row"><span>Slope</span><span>${hasSlope ? esc(slopeLine) : 'No slope map'}</span></div>
-        <div class="why-row"><span>Break</span><span>${hasSlope ? esc(read.breakWord) : '–'}</span></div>
-        <div class="why-row"><span>Hit it like</span><span>${hasSlope ? `${ft(read.playsLikeFt)} ft on a flat green` : `${ft(distFt)} ft`}</span></div>
+      <div class="read-chips">
+        ${tournament ? `<span class="chip-info">${icon.trophy} Tournament mode: distance only</span>`
+          : hasSlope ? `<span class="chip-info">${esc(slopeLine)}</span><span class="chip-info">Plays like ${ft(read.playsLikeFt)} ft</span>` : '<span class="chip-info">No slope map for this course</span>'}
       </div>
       ${hasSlope && read.holeSlopePct > 4 ? `<p class="note warn">Steep spot: the map shows ${read.holeSlopePct.toFixed(1)}% around the hole. Double-check with your eyes.</p>` : ''}
-      ${hasSlope && !read.converged ? '<p class="note warn">Tricky read: the simulation couldn’t find a clean line (probably a big ridge between you and the hole). Trust your eyes on this one.</p>' : ''}
-      <p class="fine">Green speed ${stimp} · break strength ${breakPct}% (both in My Bag). The line assumes a firm pace that would finish ~16 in past.</p>
+      ${hasSlope && !read.converged ? '<p class="note warn">Tricky read: no clean line found (probably a big ridge between you and the hole). Trust your eyes.</p>' : ''}
     </section>`;
-  }
-  return `
-    ${holeHeader({ hole, idx, count, tee, mode: 'green', pos })}
-    ${positionPill(pos)}
-    <section class="card green-big">
-      <div class="card-head">
-        <div><h2>Green</h2><p class="fine">${hasSlope ? (ball ? 'Start it on the thin line toward the ring; the dashes show the roll.' : 'Arrows point downhill. Lighter is higher.') : 'No slope map for this course yet.'}</p></div>
-        <div class="segmented seg-small" role="radiogroup" aria-label="Tap to place">
-          <button role="radio" aria-checked="${place === 'pin'}" class="${place === 'pin' ? 'active' : ''}" data-act="place" data-v="pin">Pin</button>
-          <button role="radio" aria-checked="${place === 'ball'}" class="${place === 'ball' ? 'active' : ''}" data-act="place" data-v="ball">Ball</button>
+    if (!tournament) detailCard = `<section class="card read read-details">
+      <div class="fold ${foldOpen('putt-more') ? 'open' : ''}" data-fold="putt-more">
+        <button class="fold-link" data-fold-toggle="putt-more" aria-expanded="${foldOpen('putt-more')}"><span>Putt details</span><span class="chev">${icon.chevR}</span></button>
+        <div class="fold-body read-rows">
+          <div class="why-row"><span>Ball</span><span>${esc(ballLine)}</span></div>
+          <div class="why-row"><span>Slope</span><span>${hasSlope ? esc(slopeLine) : 'No slope map'}</span></div>
+          <div class="why-row"><span>Break</span><span>${hasSlope ? esc(read.breakWord) : '–'}</span></div>
+          ${hasSlope && Math.abs(read.aimIn) >= 1.5 ? `<div class="why-row"><span>Aim point</span><span>${len(read.aimIn)} ${read.aimIn > 0 ? 'right' : 'left'} of the hole</span></div>` : ''}
+          <div class="why-row"><span>Hit it like</span><span>${hasSlope ? `${ft(read.playsLikeFt)} ft on a flat green` : `${ft(distFt)} ft`}</span></div>
+          ${hasSlope && fit ? `<div class="why-row"><span>Whole green</span><span>${fit.slopePct.toFixed(1)}% ${esc(fallWords(fit.downhillDeg, viewBearing))}</span></div>` : ''}
+          <p class="fine">Green speed ${stimp} · break strength ${breakPct}% (both in My Bag). The line assumes a firm pace that would finish about 16 in past the hole.</p>
         </div>
       </div>
+    </section>`;
+  }
+  const hint = tournament ? (place === 'ball' ? 'Tap the green where your ball is.' : 'Tap the green to move the flag.')
+    : !hasSlope ? 'No slope map for this course yet, so this is distance only.'
+    : place === 'ball' ? 'Tap the green where your ball is.'
+    : ball ? 'Start it at the ring. The dashes show how it rolls.' : 'Tap the green to move the flag.';
+  return `
+    ${holeHeader({ hole, idx, count, tee, mode: 'green' })}
+    ${positionPill(pos)}
+    ${readCard}
+    <section class="card green-big">
+      <div class="segmented place-seg" role="radiogroup" aria-label="What a tap on the green places">
+        <button role="radio" aria-checked="${place === 'pin'}" class="${place === 'pin' ? 'active' : ''}" data-act="place" data-v="pin">Your pin</button>
+        <button role="radio" aria-checked="${place === 'ball'}" class="${place === 'ball' ? 'active' : ''}" data-act="place" data-v="ball">Your ball</button>
+      </div>
       <div class="green-wrap gm-wrap" data-act="gm-tap">${svg}</div>
+      ${hasSlope ? '<div class="slope-key"><span>Flat</span><i class="key-bar"></i><span>Steep</span><span class="key-note">Arrows point downhill</span></div>' : ''}
       <div class="green-foot">
-        <span class="fine">${hasSlope && fit ? `Overall it falls ${fit.slopePct.toFixed(1)}% ${esc(fallWords(fit.downhillDeg, viewBearing))}.` : 'You’re looking from the bottom of the picture.'}</span>
-        ${ball && ballSource !== 'gps' ? '<button class="link" data-act="ball-clear">Clear ball</button>' : ''}
+        <span class="fine">${hint}</span>
+        <span class="foot-actions">
+          ${pinSet ? '<button class="link" data-act="pin-reset">Pin back to middle</button>' : ''}
+          ${ball && ballSource !== 'gps' ? '<button class="link" data-act="ball-clear">Clear ball</button>' : ''}
+        </span>
       </div>
     </section>
-    ${readCard}
+    ${detailCard}
     ${ball ? '<button class="btn btn-ghost btn-block" data-act="walk-open">' + icon.pin + '<span>Walk my putt</span></button>' : ''}`;
 }
 
@@ -127,11 +164,11 @@ export function homeSettings({ teeSets, tee, stimp, strideFt, breakPct = 100 }) 
   return `
     <h2>On the course</h2>
     <div class="card list">
-      ${teeSets ? `<div class="setting gm-setting"><div><b>My tees</b><p class="fine">Hole yardages and “from the tee” distances.</p></div></div>
+      ${teeSets ? `<div class="setting gm-setting"><div><b>My tees</b><p class="fine">Used for hole yardages.</p></div></div>
       <div class="segmented">${teeSets.map((t) => `<button class="${t.name === tee ? 'active' : ''}" data-act="tee" data-v="${esc(t.name)}">${esc(t.name)}</button>`).join('')}</div>` : ''}
-      <div class="setting gm-setting"><div><b>Green speed</b><p class="fine">Stimpmeter reading. Ask the pro shop; most clubs run 9–11.</p></div>
+      <div class="setting gm-setting"><div><b>Green speed</b><p class="fine">Stimp reading. Most clubs run 9–11.</p></div>
         <div class="stepper"><button data-act="stimp" data-d="-0.5" aria-label="Slower greens">−</button><output class="stimp-val">${stimp.toFixed(1)}</output><button data-act="stimp" data-d="0.5" aria-label="Faster greens">+</button></div></div>
-      <div class="setting gm-setting"><div><b>Break strength</b><p class="fine">If reads break more (or less) than you see on the green, turn this down (or up).</p></div>
+      <div class="setting gm-setting"><div><b>Break strength</b><p class="fine">Turn down if reads over-break.</p></div>
         <div class="stepper"><button data-act="break-pct" data-d="-10" aria-label="Less break">−</button><output class="stimp-val">${breakPct}%</output><button data-act="break-pct" data-d="10" aria-label="More break">+</button></div></div>
       <div class="setting gm-setting"><div><b>My step</b><p class="fine">${strideFt.toFixed(2)} ft per step, for walking putts.</p></div>
         <button class="btn btn-small btn-ghost" data-act="calib-open">Measure</button></div>

@@ -244,7 +244,6 @@ p { margin: 0 0 var(--s3); }
 .why-row.total { font-weight: 750; border-bottom: 0; }
 .why-body .fine { margin-top: var(--s2); }
 
-.green-card .card-head { margin-bottom: var(--s2); }
 .green-wrap { border-radius: var(--r-sm); background: var(--brand-soft); overflow: hidden; touch-action: manipulation; cursor: crosshair; }
 .green-wrap svg.green-svg { display: block; width: 100%; height: auto; }
 .g-shape { fill: var(--green-fill); stroke: #fff; stroke-width: 2; }
@@ -262,16 +261,13 @@ p { margin: 0 0 var(--s3); }
 /* ---------- Bag ---------- */
 .page { padding-bottom: var(--s4); }
 .list { padding: 0 var(--s4); }
-.club-row { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--line); min-height: 60px; }
+.club-row { border-bottom: 1px solid var(--line); }
 .club-row:last-child { border-bottom: 0; }
-.club-row.off .club-row-name { color: var(--muted); }
-.club-row-name { flex: 1; min-width: 0; font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: var(--s2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tag { display: inline-grid; place-items: center; min-width: 32px; height: 24px; padding: 0 5px; border-radius: 7px; background: var(--brand-soft); color: var(--brand); font-size: 12px; font-weight: 750; flex: none; }
 .stepper { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; flex: none; }
-.stepper button { width: 38px; height: 40px; border: 0; background: none; font-size: 20px; font-weight: 600; color: var(--brand); }
+.stepper button { width: 44px; height: 44px; border: 0; background: none; font-size: 20px; font-weight: 600; color: var(--brand); }
 .stepper button:disabled { color: var(--muted); opacity: .4; }
 .stepper input {
-  width: 48px; height: 40px; border: 0; border-left: 1px solid var(--line); border-right: 1px solid var(--line);
+  width: 48px; height: 44px; border: 0; border-left: 1px solid var(--line); border-right: 1px solid var(--line);
   text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; background: none; -moz-appearance: textfield;
   font-size: 16px; /* 16px stops iPhone zooming in on tap */
 }
@@ -340,9 +336,7 @@ p { margin: 0 0 var(--s3); }
   .tile { padding: var(--s2); }
   .tile-val { font-size: 20px; }
   .club-name { font-size: 21px; }
-  .stepper button { width: 34px; }
   .stepper input { width: 44px; }
-  .tag { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -473,7 +467,6 @@ p { margin: 0 0 var(--s3); }
 .mode-tabs { margin-top: var(--s3); }
 
 /* ---------- Green & putt ---------- */
-.green-big .card-head { align-items: center; margin-bottom: var(--s2); }
 .seg-small button { min-height: 34px; padding: 0 var(--s3); font-size: 13px; }
 .gm-wrap { background: var(--brand-soft); cursor: crosshair; }
 .gm-wrap svg.green-map { display: block; width: 100%; height: auto; }
@@ -484,7 +477,6 @@ p { margin: 0 0 var(--s3); }
 .gm-arrow.steep path { stroke: #fff3b0; stroke-width: 2.2; }
 .gm-putt { fill: none; stroke: #fff; stroke-width: 2.5; stroke-dasharray: 5 4; stroke-linecap: round; }
 .gm-ball { fill: #fff; stroke: #1b1b1b; stroke-width: 1.5; }
-.read-top { display: flex; justify-content: space-between; gap: var(--s4); align-items: flex-start; }
 .read-big { font: 800 56px/1 var(--font-num); letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin: 4px 0; }
 .read-big .unit { font-size: 18px; font-weight: 650; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
 .read-aim { text-align: right; max-width: 55%; }
@@ -614,7 +606,7 @@ svg.trend { width: 100%; height: 120px; color: var(--brand); margin-top: var(--s
 @media (prefers-reduced-motion: reduce) { .lv td.fresh { animation: none; outline: 2px solid var(--ok); outline-offset: -2px; } }
 @media (max-width: 380px) { .lv .c2 { min-width: 88px; max-width: 88px; } .lv .c3 { left: 124px; } .lv-name, .lv td.c2 small { max-width: 82px; } }
 
-/* ================= Raintree look (club colors, fonts, course pictures) ================= */
+/* ================= Raintree look (club colors and fonts) ================= */
 /* Colors and fonts match Raintree Country Club's own site: burgundy #820024, cream, Oswald + Lato. */
 @font-face { font-family: 'Oswald'; font-style: normal; font-weight: 200 700; font-display: swap; src: url('../fonts/oswald.woff2') format('woff2'); }
 @font-face { font-family: 'Lato'; font-style: normal; font-weight: 400; font-display: swap; src: url('../fonts/lato-400.woff2') format('woff2'); }
@@ -640,7 +632,7 @@ svg.trend { width: 100%; height: 120px; color: var(--brand); margin-top: var(--s
 :root[data-theme="dark"] { --bg: #140e10; --card: #1f171a; --ink: #f4ecee; --muted: #ad9ea3; --line: #33262b; --brand: #e46e8c; --brand-ink: #1b0a10; --brand-soft: #3a1c26; --brand-deep: #3a0a19; }
 
 /* Type: Oswald for headings and numbers, Lato for everything else */
-h1, h2, .hh-num, .hole-num, .eyebrow, .tile-label, .fcb-label, .gm-title, .plan-price, .sb-label, .lv thead th { font-family: var(--font-head); }
+h1, h2, .hole-num, .eyebrow, .tile-label, .fcb-label, .gm-title, .plan-price, .sb-label, .lv thead th { font-family: var(--font-head); }
 h1 { font-weight: 600; letter-spacing: .005em; text-transform: uppercase; font-size: 30px; }
 h2 { font-weight: 600; letter-spacing: .01em; }
 .eyebrow, .tile-label, .fcb-label { font-weight: 500; letter-spacing: .12em; }
@@ -661,54 +653,140 @@ h2 { font-weight: 600; letter-spacing: .01em; }
 .btn-primary { box-shadow: 0 4px 12px color-mix(in srgb, var(--brand) 30%, transparent); }
 .segmented .active { color: var(--brand); font-weight: 700; }
 
-/* Aerial course pictures */
-.aerial { position: relative; overflow: hidden; background: linear-gradient(160deg, #3d5a3a, #2a4128); border-radius: var(--r); isolation: isolate; }
-.aer-layer { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-.aer-layer img { position: absolute; width: 256px; height: 256px; max-width: none; user-select: none; -webkit-user-drag: none; }
-.aer-svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
-.aer-line { fill: none; stroke: #fff; stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-dasharray: 6 5; stroke-linecap: round; opacity: .9; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
-.aer-green { fill: rgba(140, 220, 150, .18); stroke: rgba(255, 255, 255, .85); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.aer-tee { fill: #fff; stroke: #820024; stroke-width: 3; }
-.aer-pole { stroke: #fff; stroke-width: 2; }
-.aer-flag { fill: #e23b3b; }
-.aer-you { fill: #3b82f6; stroke: #fff; stroke-width: 3; filter: drop-shadow(0 0 4px rgba(59,130,246,.8)); }
-.aer-credit { position: absolute; right: 8px; bottom: 6px; font-size: 9px; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px rgba(0,0,0,.6); z-index: 2; pointer-events: none; }
+/* Hole title bar: a clean club-colored card with the hole number in Oswald */
+.hole-head { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); padding: var(--s2); margin-top: var(--s2); }
+.hole-head .icon-btn { background: var(--brand-soft); color: var(--brand); box-shadow: none; }
+.hole-head .icon-btn:disabled { opacity: .3; }
+.hole-num { font-size: 30px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; line-height: 1.1; color: var(--brand); }
+.hole-sub { font-weight: 700; margin-top: 2px; }
 
-/* Hole header with the picture */
-.hole-hero { position: relative; margin: var(--s2) calc(-1 * var(--s2)) 0; }
-.hole-hero .aerial { border-radius: 18px; }
-.hh-shade { position: absolute; inset: 0; border-radius: 18px; pointer-events: none; background: linear-gradient(180deg, rgba(20,5,10,0) 45%, rgba(20,5,10,.72) 100%); }
-.hh-title { position: absolute; left: 60px; right: 60px; bottom: 12px; border: 0; background: none; color: #fff; text-align: center; padding: 4px; }
-.hh-num { display: block; font-size: 30px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; line-height: 1.1; text-shadow: 0 2px 8px rgba(0,0,0,.45); }
-.hh-sub { display: block; font-size: 14px; font-weight: 700; opacity: .92; text-shadow: 0 1px 4px rgba(0,0,0,.5); }
-.hh-nav { position: absolute; bottom: 14px; background: rgba(255,255,255,.92); color: #2b2326; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
-.hh-nav:disabled { opacity: .35; }
-.hh-prev { left: 12px; } .hh-next { right: 12px; }
-.hole-hero + .mode-tabs { margin-top: var(--s3); }
-
-/* Welcome screen */
-.welcome { position: relative; text-align: center; margin-top: var(--s2); }
-.welcome.has-pic { margin: var(--s2) calc(-1 * var(--s2)) 0; }
-.welcome.has-pic .aerial { border-radius: 20px; }
-.welcome.has-pic .welcome-text { position: absolute; left: 0; right: 0; bottom: 0; padding: var(--s6) var(--s5) var(--s5); color: #fff; border-radius: 0 0 20px 20px;
-  background: linear-gradient(180deg, rgba(20,5,10,0), rgba(60,0,20,.85)); }
-.welcome.has-pic .eyebrow { color: rgba(255,255,255,.85); }
-.welcome.has-pic h1 { color: #fff; margin: 2px 0 4px; font-size: 34px; }
-.welcome.has-pic p { color: rgba(255,255,255,.9); margin: 0; font-size: 15px; }
-.welcome:not(.has-pic) { padding-top: var(--s6); }
-
-/* Home club course cards with pictures */
-.home-course { padding: 0; overflow: hidden; background: var(--card); gap: 0; min-height: 0; }
-.home-course .hc-pic { width: 100%; border-radius: 0; }
-.home-course .hc-name { padding: var(--s3) var(--s3) 0; font-family: var(--font-head); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; font-size: 22px; }
-.home-course .hc-meta { padding: 0 var(--s3); }
-.home-course .hc-meta:last-child { padding-bottom: var(--s3); }
-.home-course.current { box-shadow: 0 0 0 2px var(--brand); }
-
-/* Course thumbnails in lists */
-.thumb { position: relative; flex: none; width: 56px; height: 56px; border-radius: 12px; overflow: hidden; background: linear-gradient(160deg, #3d5a3a, #2a4128); margin-right: var(--s1); }
-.thumb img { position: absolute; width: 256px; height: 256px; max-width: none; }
+/* Home club course buttons */
+.hc-name { font-family: var(--font-head); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
 
 /* Live grid in club colors */
 .lv-hole .sub { background: color-mix(in srgb, var(--brand) 78%, #000); }
 .lv thead th { font-weight: 500; letter-spacing: .04em; }
+
+/* ================= Clean look: My Bag, pin picker, Mark shot, putt read ================= */
+/* Slope colors (arrows on the green map and the Flat to Steep key). They sit on green, so they stay light in dark mode too. */
+:root { --slope-flat: #e6f4e6; --slope-mid: #fff1a8; --slope-steep: #ffae66; --key-bg: #3f7d4f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --slope-flat: #d3e9d4; --slope-mid: #ffe680; --slope-steep: #ff9650; --key-bg: #2d6a3e; } }
+:root[data-theme="dark"] { --slope-flat: #d3e9d4; --slope-mid: #ffe680; --slope-steep: #ff9650; --key-bg: #2d6a3e; }
+
+/* Folds: parts that open and close (see foldOpen in views.js) */
+.fold-body { display: none; }
+.fold.open > .fold-body { display: block; }
+.fold.open > .club-line .chev, .fold.open > .bag-more .chev, .fold.open > .fold-link .chev { transform: rotate(90deg); }
+.fold-link {
+  width: 100%; display: flex; justify-content: space-between; align-items: center; min-height: 48px; margin-top: var(--s2);
+  padding: 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--brand); font-weight: 700; font-size: 15px;
+}
+.switch input { inset: -7px -4px; width: calc(100% + 8px); height: calc(100% + 14px); } /* a 44 px tap area around the 31 px switch */
+.stimp-val { height: 44px; }
+.page > .segmented button, .card > .segmented button, .setting .btn-small { min-height: 44px; } /* every tap target is at least 44 px */
+
+/* My Bag */
+.bag-group-name { margin: var(--s5) 2px 0; }
+.bag-group-name + .card { margin-top: var(--s1); }
+.club-line { display: flex; align-items: center; gap: var(--s3); }
+.club-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: 0; border: 0; background: none; text-align: left; color: inherit; }
+.club-nm { flex: 1; min-width: 0; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.club-yd { font: 500 30px/1 var(--font-num); font-variant-numeric: tabular-nums; min-width: 56px; text-align: right; }
+.club-yd.missing { color: var(--brand); }
+.club-open .chev { font-size: 16px; }
+.club-row.off .club-nm, .club-row.off .club-yd { color: var(--muted); font-weight: 500; }
+.club-learn { display: flex; align-items: center; gap: var(--s2); margin: -8px 0 var(--s2); font-size: 13px; color: var(--muted); }
+.club-learn .link { min-height: 44px; margin: -10px 0; padding: 0 var(--s2); font-size: 14px; }
+.club-learn.warn { color: var(--brand); font-weight: 700; }
+.club-edit { margin: 0 0 var(--s3); padding: var(--s3); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.stepper.big { width: 100%; margin-top: var(--s2); background: var(--card); border-radius: 14px; }
+.stepper.big button { flex: 1; height: 56px; font-size: 18px; font-weight: 700; }
+.stepper.big button + button, .stepper.big input + button { border-left: 1px solid var(--line); }
+.stepper.big input { flex: 1.6; width: 0; min-width: 0; height: 56px; font: 600 30px var(--font-num); }
+.learn-box { display: grid; gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.learn-box .link { justify-self: start; padding-left: 0; }
+.learn-top { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
+.learn-top .btn { flex: none; white-space: nowrap; }
+.learn-num { font: 600 40px/1.05 var(--font-num); color: var(--brand); }
+.learn-num small { font-size: 14px; font-weight: 400; color: var(--muted); margin-left: 4px; font-family: var(--font); }
+.shot-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.shot-chip { min-width: 46px; padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font: 500 16px var(--font-num); text-align: center; }
+.bag-off { margin-top: var(--s5); }
+.bag-more { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 64px; padding: var(--s2) 0; border: 0; background: none; text-align: left; color: inherit; }
+.bag-more > span:first-child { min-width: 0; }
+.bag-more .fine { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bag-off.open .bag-more { border-bottom: 1px solid var(--line); }
+.count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; margin-left: 4px; border-radius: 11px; background: var(--brand-soft); color: var(--brand); font-size: 13px; font-weight: 700; }
+
+/* Pin picker (Play) */
+.pin-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s3); margin-bottom: var(--s3); }
+.pin-state { font: 600 20px/1.2 var(--font-head); text-transform: uppercase; letter-spacing: .02em; }
+.pin-state.set { color: var(--brand); }
+.pin-dist { text-align: right; line-height: 1; }
+.pin-num { display: block; font: 600 48px/1 var(--font-num); font-variant-numeric: tabular-nums; }
+.pin-unit { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.green-wrap { position: relative; }
+.tap-hint {
+  position: absolute; left: 8px; bottom: 8px; padding: 4px 12px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+  background: color-mix(in srgb, var(--ink) 80%, transparent); color: var(--bg); font-size: 12px; font-weight: 700;
+}
+.pin-actions { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); margin-top: var(--s3); }
+.pin-actions .fine { flex: 1; }
+.pin-actions .btn { min-height: 44px; flex: none; }
+.pin-clear { display: block; margin: var(--s1) auto 0; font-size: 14px; }
+
+/* Mark shot (Play): one slim row */
+.markbar { padding: var(--s2); }
+.mark-row { display: flex; gap: var(--s2); }
+.mark-main { flex: 1; min-width: 0; min-height: 56px; display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s3); border: 1px solid transparent; border-radius: 12px; background: var(--brand-soft); color: var(--brand); text-align: left; }
+.mark-main.wait { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+.mark-main.btn-primary { justify-content: center; text-align: center; padding: 0 var(--s4); background: var(--brand); color: var(--brand-ink); font-size: 17px; }
+.mark-ico { display: grid; font-size: 26px; }
+.mark-txt b { display: block; font: 600 16px/1.2 var(--font-head); text-transform: uppercase; letter-spacing: .05em; }
+.mark-txt small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.mark-club { flex: none; max-width: 46%; min-height: 56px; display: inline-flex; align-items: center; gap: 4px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-weight: 700; font-size: 15px; }
+.mark-club > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mark-club.need { border-color: var(--brand); color: var(--brand); }
+.mark-club .chev { font-size: 14px; transform: rotate(90deg); }
+.fold.open .mark-club .chev { transform: rotate(-90deg); }
+.mark-choose { margin-top: var(--s2); padding: var(--s1); }
+.mark-clubs { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: var(--s2); margin-top: var(--s2); }
+.club-chip { min-height: 48px; border-radius: 12px; font-size: 16px; font-weight: 700; color: var(--ink); }
+.club-chip.on { color: var(--brand-ink); }
+.mark-open { border-color: var(--brand); }
+.mark-live { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding: var(--s1) var(--s2) var(--s2); }
+.mark-yds { font: 600 44px/1 var(--font-num); font-variant-numeric: tabular-nums; }
+.mark-yds small { margin-left: 4px; font: 400 15px var(--font); color: var(--muted); }
+.mark-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); margin-top: var(--s1); padding: 0 var(--s2); }
+.mark-foot .link { flex: none; }
+
+/* Green & putt */
+.place-seg { margin-bottom: var(--s3); }
+.place-seg button { min-height: 44px; font-size: 15px; }
+.gm-arrow path { stroke: var(--slope-mid); stroke-width: 1.8; }
+.gm-arrow.faint path { stroke: var(--slope-flat); stroke-width: 1.3; opacity: .7; }
+.gm-arrow.steep path { stroke: var(--slope-steep); stroke-width: 2.4; }
+.slope-key { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s3); font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.key-bar { display: block; width: 84px; height: 10px; margin: 0 4px; border-radius: 5px; background: linear-gradient(90deg, var(--slope-flat), var(--slope-mid), var(--slope-steep)); box-shadow: 0 0 0 3px var(--key-bg); }
+.key-note { margin-left: auto; font-weight: 400; text-transform: none; letter-spacing: 0; }
+.foot-actions { display: flex; flex: none; gap: var(--s2); }
+.read-hero { display: flex; justify-content: space-between; align-items: center; gap: var(--s4); }
+.read-big { font-size: 64px; }
+.read-aim { display: flex; align-items: center; gap: var(--s3); flex: 1; justify-content: flex-end; max-width: none; text-align: left; }
+.aim-arrow { display: grid; place-items: center; width: 56px; height: 56px; flex: none; border-radius: 50%; background: var(--brand); color: var(--brand-ink); font-size: 30px; transition: transform .2s; }
+.read-aimtext { margin-top: 2px; font: 600 24px/1.1 var(--font-head); text-transform: uppercase; letter-spacing: .01em; color: var(--brand); }
+.read-chips { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
+.chip-info { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--brand-soft); font-size: 14px; font-weight: 700; }
+.read .read-rows { margin: 0; padding-bottom: var(--s1); }
+.read .fold { margin-top: var(--s2); }
+.read-details { padding-top: 0; padding-bottom: var(--s1); }
+.read-details .fold { margin-top: 0; }
+.read-details .fold-link { margin-top: 0; border-top: 0; min-height: 52px; }
+.read-details .read-rows { padding-bottom: var(--s3); }
+
+/* My Bag at 320 px: tighter gaps, and a long name (Pitching Wedge) wraps instead of being cut off. Kept last so it wins over the rules above. */
+@media (max-width: 359px) {
+  .club-line, .club-open { gap: var(--s2); }
+  .club-nm { font-size: 16px; line-height: 1.15; white-space: normal; overflow: visible; }
+  .club-yd { min-width: 0; }
+}

@@ -2,7 +2,6 @@
 // Expected numbers are worked out by hand in the comments.
 import * as R from '../js/scorecard.js';
 import * as P from '../js/plan.js';
-import * as A from '../js/aerial.js';
 
 const results = [];
 let group = 'misc';
@@ -126,26 +125,6 @@ safe('plan', () => {
   check('prices make sense (yearly cheaper than 12 months)', P.PRICES.yearly < P.PRICES.monthly * 12);
 });
 
-
-section('Course pictures (aerial.js)');
-safe('aerial', () => {
-  eq('map pixel of 0°,0° at zoom 0 is the middle of the world tile', A.toPx([0, 0], 0).map(Math.round), [128, 128]);
-  const green = { center: [35.0, -80.0], outline: [[35.0002, -80.0002], [35.0002, -79.9998], [34.9998, -79.9998], [34.9998, -80.0002]] };
-  const north = A.aerialFrame({ tee: [34.996, -80.0], green }, { w: 390, h: 250, bottom: 70 });
-  check('a hole played due north isn\'t turned', Math.abs(north.angle) < 1 || Math.abs(north.angle - 360) < 1, north.angle);
-  check('zoom is a whole number between 12 and 19', Number.isInteger(north.z) && north.z >= 12 && north.z <= 19, north.z);
-  check('in-between zoom stays between 1× and 1.5×', north.scale >= 1 && north.scale <= 1.5, north.scale);
-  const east = A.aerialFrame({ tee: [35.0, -80.004], green }, { w: 390, h: 250 });
-  check('a hole played due east is turned 90°', Math.abs(east.angle - 90) < 1, east.angle);
-  eq('no green → no picture', A.aerialFrame({ tee: [35, -80], green: null }), null);
-  const html = A.aerialHtml({ tee: [34.996, -80.0], green }, { h: 250, bottom: 70 });
-  check('the picture uses Esri imagery tiles and credits Esri', html.includes('server.arcgisonline.com') && html.includes('Imagery © Esri'));
-  const tiles = (html.match(/<img /g) || []).length;
-  check(`a hole picture loads a sensible number of tiles (${tiles})`, tiles >= 4 && tiles <= 30, tiles);
-  check('…and the green, line, tee and flag are drawn', /aer-green/.test(html) && /aer-line/.test(html) && /aer-tee/.test(html) && /aer-flag/.test(html));
-  check('a course thumbnail is one tile', (A.courseThumb([35, -80]).match(/<img /g) || []).length === 1);
-  eq('no center → no thumbnail', A.courseThumb(null), '');
-});
 
 const pass = results.filter((r) => r.pass).length, fail = results.length - pass;
 const sEl = document.getElementById('summary');
